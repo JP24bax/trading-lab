@@ -147,3 +147,29 @@ def veredicto_demo(trades, alpha=0.05):
             "texto": f"Ventaja respaldada en demo: {wr:.1%} vs equilibrio {be:.1%} en {n} operaciones (p={p:.3f}; "
                      f"IC95 {lo:.1%}-{hi:.1%}). Aun así, el dinero real añade slippage y presión emocional: empieza con el "
                      f"importe mínimo.{mezcla}"}
+
+
+# ── Diario: alerta estadística ──────────────────────────────────────────────
+ALERTA_MIN_OPS = 100       # mismo mínimo que la puerta de demo: con menos, un mal tramo es normal
+ALERTA_P = 0.01            # p unilateral (H1: win rate REAL < equilibrio); estricto porque se revisa repetidamente
+
+
+def alerta_diario(trades, estrategia=None, min_ops=ALERTA_MIN_OPS, umbral_p=ALERTA_P):
+    """¿La estrategia en uso rinde SIGNIFICATIVAMENTE por debajo del equilibrio? Solo cuenta demo/real
+    (no simuladas). Devuelve {nivel: ok|info|alerta, texto, n, winrate, equilibrio, p}.
+    Una mala racha corta NO dispara la alerta: hace falta muestra y p pequeño."""
+    validas = [t for t in trades if t.get("sim") is False
+               and (estrategia is None or t.get("strategy") == estrategia)]
+    n = len(validas)
+    if n < min_ops:
+        return {"nivel": "info", "n": n, "estrategia": estrategia, "minimo": min_ops,
+                "texto": f"Diario: {n}/{min_ops} operaciones reales con la estrategia; aún sin evidencia para alertar."}
+    _, wins, wr, pay, be, z = _resumen(validas)
+    p_peor = bt.p_value(-z)                       # probabilidad de ver un win rate tan bajo si el real fuera el equilibrio
+    base = {"n": n, "estrategia": estrategia, "winrate": wr, "equilibrio": be, "p": p_peor, "minimo": min_ops}
+    if wr < be and p_peor < umbral_p:
+        return {**base, "nivel": "alerta",
+                "texto": f"⚠ ALERTA: «{estrategia or 'todas'}» acierta {wr:.1%} en {n} operaciones, por debajo del equilibrio "
+                         f"({be:.1%}) con p={p_peor:.4f}. Es poco probable que sea mala suerte: detén el bot y revisa."}
+    return {**base, "nivel": "ok",
+            "texto": f"Diario: {wr:.1%} de acierto en {n} operaciones (equilibrio {be:.1%}); sin evidencia de fallo."}

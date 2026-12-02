@@ -119,6 +119,9 @@ export const backtestSingle = (nombre, p = {}) => {
 export const guardarRegla = (r) => api("/strategies/custom", r);
 export const analisisOperaciones = () => api("/session/analisis");
 export const veredictoDemo = () => api("/session/demo");
+export const alertaDiario = () => api("/session/alerta");
+export const planHoy = (p) => api("/plan/hoy", p);
+export const planUltimo = () => api("/plan/ultimo");
 export const aiPing = (proveedor, clave) => api("/ai/ping", { proveedor, clave });
 
 // Estado inicial (sesión persistida) por HTTP, por si el WS tarda.

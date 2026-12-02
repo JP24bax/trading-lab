@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 import bot
 import backtest
 import analisis
+import plan as plan_mod
 import filtros as flt
 from ai_filter import LABELS, PROVIDERS, ai_ping, get_key, save_key
 from strategies import STRATEGIES, custom_rule_strategy, get_strategy_description
@@ -40,6 +41,7 @@ from strategies import STRATEGIES, custom_rule_strategy, get_strategy_descriptio
 async def _ciclo_vida(_app: FastAPI):
     global loop_principal
     loop_principal = asyncio.get_running_loop()
+    _iniciar_plan_programado()
     yield
 
 
@@ -388,11 +390,84 @@ def analisis_operaciones() -> dict:
     return backtest._num(analisis.analizar_operaciones(trades))
 
 
+@app.get("/session/alerta")
+def alerta_diario() -> dict:
+    """Diario: alerta si la estrategia más usada rinde significativamente por debajo del equilibrio."""
+    trades = (bot.load_session_state() or {}).get("trades", [])
+    demo = analisis.veredicto_demo(trades)
+    return backtest._num(analisis.alerta_diario(trades, demo.get("estrategia")))
+
+
 @app.get("/session/demo")
 def veredicto_demo() -> dict:
     """Puerta de la cuenta demo: ¿hay evidencia suficiente (100-200 operaciones, una estrategia, vs equilibrio)?"""
     trades = (bot.load_session_state() or {}).get("trades", [])
     return backtest._num(analisis.veredicto_demo(trades))
+
+
+class PeticionPlan(BaseModel):
+    assets: List[str] = Field(default=["EURUSD"], max_length=12)
+    sim: bool = True
+    expiry: int = Field(default=1, ge=1, le=15)
+    history: int = Field(default=5000, ge=600, le=20000)
+    payout_minimo: float = Field(default=0.80, ge=0.5, le=0.95)
+    start_hour: int = Field(default=0, ge=0, le=24)
+    end_hour: int = Field(default=24, ge=0, le=24)
+    filtro_volatilidad: bool = True
+    filtro_tendencia: bool = True
+    email: Optional[str] = None
+    password: Optional[str] = None
+
+
+def _generar_plan(p: PeticionPlan) -> dict:
+    b = _broker(p.sim, p.email, p.password)
+    cfg = {**flt.FILTROS_DEFECTO, "volatilidad": p.filtro_volatilidad, "tendencia": p.filtro_tendencia}
+    trades = (bot.load_session_state() or {}).get("trades", [])
+    plan = plan_mod.construir_plan(b, p.assets, p.expiry, p.payout_minimo, cfg, p.history, trades,
+                                   p.start_hour, p.end_hour)
+    plan_mod.guardar_plan(plan)
+    return backtest._num(plan)
+
+
+@app.post("/plan/hoy")
+def plan_hoy(p: PeticionPlan) -> dict:
+    """Plan del día: estado de cada activo + evidencia walk-forward + advertencias. Tarda (analiza cada activo)."""
+    try:
+        return _generar_plan(p)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"No se pudo generar el plan: {e}")
+
+
+@app.get("/plan/ultimo")
+def plan_ultimo() -> dict:
+    return {"plan": plan_mod.ultimo_plan()}
+
+
+def _iniciar_plan_programado() -> None:
+    """Opcional: TRADINGLAB_PLAN_HORA="8:30" (hora Colombia) y TRADINGLAB_PLAN_ACTIVOS="EURUSD,GBPUSD".
+    Usa IQ_EMAIL/IQ_PASSWORD; sin ellos no se programa (no se generan planes con datos sintéticos a escondidas).
+    Requiere servidor siempre encendido (en el plan gratuito de Render el servicio se duerme)."""
+    hora = os.environ.get("TRADINGLAB_PLAN_HORA", "").strip()
+    if not hora or not os.environ.get("IQ_EMAIL"):
+        return
+    try:
+        hh, mm = (int(x) for x in hora.split(":"))
+    except ValueError:
+        return
+    activos = [x.strip() for x in os.environ.get("TRADINGLAB_PLAN_ACTIVOS", "EURUSD").split(",") if x.strip()]
+
+    def bucle():
+        while True:
+            time.sleep(plan_mod.segundos_hasta(hh, mm))
+            try:
+                _generar_plan(PeticionPlan(assets=activos, sim=False))
+            except Exception:
+                pass
+            time.sleep(60)
+
+    threading.Thread(target=bucle, daemon=True, name="plan-diario").start()
 
 
 @app.post("/strategies/custom")

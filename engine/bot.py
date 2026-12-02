@@ -13,6 +13,7 @@ import pandas as pd
 
 import moneda
 from ai_filter import PROVIDERS, ai_veto
+import analisis
 import backtest as bt
 import filtros as flt
 from backtest import check_strategy, search
@@ -236,6 +237,7 @@ def cmd_run(a):
     en_pausa = {}                                                  # asset -> instante hasta el que no se opera
     fallos_seguidos = 0
     avisado_cerrado = {}                                           # asset -> último estado informado
+    ultima_alerta = None
 
     ranking = _ranking_estrategias(b, a)
     idx_estrategia = 0
@@ -399,6 +401,13 @@ def cmd_run(a):
                 save_session_state(a, trades_list)
                 ON_EVENT("trade", **trade_data)
                 ON_EVENT("badge_status", state="WAITING", text="Analizando Mercado")
+
+                # Diario: alerta estadística (solo avisa; la decisión de parar es de la persona)
+                if not es_sim and len(trades_list) % 10 == 0:
+                    al = analisis.alerta_diario(trades_list, strat_name)
+                    if al["nivel"] == "alerta" or (al["nivel"] != ultima_alerta):
+                        ON_EVENT("log", text=al["texto"])
+                    ultima_alerta = al["nivel"]
 
                 # Rotación (opt-in): cambiar de estrategia tras perder es el sesgo del jugador, por eso está
                 # desactivada por defecto. Se evalúa una vez por operación, tras cada pérdida par seguida.
