@@ -73,3 +73,21 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 - **Plan programado (opcional):** `TRADINGLAB_PLAN_HORA=8:30` (hora Colombia), `TRADINGLAB_PLAN_ACTIVOS=EURUSD,GBPUSD`,
   más `IQ_EMAIL`/`IQ_PASSWORD`. Requiere servidor siempre encendido (en Render gratis se duerme) y `TRADINGLAB_DATA_DIR`
   en un disco persistente para conservar `plan_dia.json`.
+
+## Filtro de noticias
+
+- Descarta señales ±15 min (más la expiración) de noticias de **impacto alto** que tocan las monedas del activo
+  (EURUSD → EUR y USD). Calendario público semanal de Forex Factory (`nfs.faireconomy.media`), en caché 1 h.
+- Solo con bróker real (en simulación no aplica). Si el calendario no se puede descargar, NO bloquea y avisa una vez en el
+  registro; el servidor necesita salida a internet hacia ese host.
+- No se puede medir en el backtest (no hay calendario histórico): se evalúa en vivo con «Evidencia y condiciones».
+- API: `GET /noticias/hoy?assets=EURUSD,GBPUSD`. El Plan del día lista las noticias de hoy.
+
+## Radar multi-activo
+
+- Activación: casilla «Radar» en Configuración; el campo «Activos» pasa a ser el universo a vigilar.
+- Cada 30 min el bot descarta activos cerrados o con payout bajo y se queda, como máximo, con los N de mayor payout
+  (por defecto 3, para no dispersar la muestra de la demo).
+- «Exigir ventaja demostrada» (activado por defecto, solo con bróker real): además pide walk-forward positivo fuera de
+  muestra. Si ningún activo lo cumple, el bot no opera y lo dice en el registro («📡 Radar»): es el comportamiento honesto.
+- Límite: con estrategia «auto» la elección sigue haciéndose sobre el primer activo del listado.

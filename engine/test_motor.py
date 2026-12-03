@@ -5,7 +5,7 @@ múltiples, calendario/horarios, tamaño de las operaciones y la puerta de la cu
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -168,7 +168,7 @@ def test_grupos_pequenos_son_ruido():
 
 
 # ── Robustez ante rechazos del bróker ───────────────────────────────────────
-def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None):
+def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None, radar=False):
     """Ejecuta cmd_run con un bróker de prueba y devuelve (logs, hilos_ok). No toca session_state.json real."""
     import tempfile
     import threading
@@ -184,9 +184,10 @@ def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None):
     bot.broker_from_args = lambda a: broker
     bot.ENFRIAMIENTO_RECHAZO_S = 0
     STRATEGIES["_siempre_call"] = lambda df: pd.Series(1, index=df.index)
-    a = SimpleNamespace(sim=True, assets=["EURUSD"], amount=5000, expiry=1, history=600, strategy="_siempre_call",
+    a = SimpleNamespace(sim=True, assets=assets or ["EURUSD"], amount=5000, expiry=1, history=600, strategy="_siempre_call",
                         max_loss=10**9, max_streak=99, max_trades=max_trades, risk_pct=1.0,
-                        filtro_volatilidad=False, filtro_tendencia=False, payout_minimo=0.5, ai="none")
+                        filtro_volatilidad=False, filtro_tendencia=False, payout_minimo=(0.8 if radar else 0.5), ai="none",
+                        radar=radar, radar_max=3, radar_evidencia=False)
     bot.STOP.clear()
     if parar_a_los:
         threading.Timer(parar_a_los, bot.STOP.set).start()
@@ -334,6 +335,87 @@ def test_segundos_hasta_hora_local():
     ahora = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)      # 07:00 en Colombia
     assert plan.segundos_hasta(8, 30, ahora_utc=ahora) == 90 * 60
     assert plan.segundos_hasta(6, 0, ahora_utc=ahora) == 23 * 3600
+
+
+def test_filtro_noticias():
+    import noticias
+    ahora = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc)          # 08:30 Colombia
+    crudo = [{"date": "2026-12-04T08:30:00-05:00", "country": "USD", "impact": "High", "title": "Non-Farm Payrolls"},
+             {"date": "2026-12-04T08:35:00-05:00", "country": "JPY", "impact": "High", "title": "otro"},
+             {"date": "2026-12-04T08:31:00-05:00", "country": "USD", "impact": "Low", "title": "menor"}]
+    ev = noticias._parsear(crudo)
+    assert noticias.monedas_de("EURUSD-OTC") == {"EUR", "USD"}
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora)["titulo"] == "Non-Farm Payrolls"
+    assert noticias.evento_cercano("EURGBP", ev, 1, 15, 15, ahora_utc=ahora) is None        # moneda no afectada
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora + timedelta(minutes=40)) is None
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora + timedelta(minutes=14)) is not None
+    assert len(noticias.eventos_de_hoy(["EURUSD"], ev, ahora_utc=ahora)) == 1                # solo impacto alto
+
+
+def test_bot_no_opera_en_noticia_de_impacto_alto():
+    import noticias
+    from broker import SimBroker
+
+    class Real(SimBroker):
+        synthetic = False
+        intentos = 0
+
+        def buy(self, *a, **k):
+            Real.intentos += 1
+            return super().buy(*a, **k)
+
+    ahora = datetime.now(timezone.utc)
+    crudo = [{"date": (ahora + timedelta(minutes=5)).isoformat(), "country": "USD", "impact": "High", "title": "NFP"}]
+    noticias.cargar_eventos(forzar=True, descargar=lambda: crudo)
+    try:
+        logs, _ = _correr_bot(Real(), max_trades=3, parar_a_los=4, assets=["EURUSD-OTC"])
+    finally:
+        noticias._cache.update(t=0.0, eventos=None, error=None)
+    assert Real.intentos == 0, "operó cerca de una noticia de impacto alto"
+    assert any("noticia de impacto alto" in l for l in logs)
+
+
+def test_radar_filtra_por_payout_y_evidencia():
+    import plan
+    from broker import SimBroker
+    b = SimBroker()
+    pagos = {"AAA": 0.70, "BBB": 0.88, "CCC": 0.82}
+    b.get_payout_detail = lambda asset: (pagos[asset], "real")
+    # sin exigir evidencia: solo disponibilidad y payout >= mínimo, ordenados por payout
+    el, filas = plan.radar(b, ["AAA", "CCC", "BBB"], 1, 0.80, exigir_evidencia=False, max_activos=5)
+    assert el == ["BBB", "CCC"]
+    el, _ = plan.radar(b, ["AAA", "CCC", "BBB"], 1, 0.80, exigir_evidencia=False, max_activos=1)
+    assert el == ["BBB"]
+    # exigiendo evidencia con datos sintéticos (ruido): ninguno pasa
+    el, _ = plan.radar(b, ["BBB", "CCC"], 1, 0.80, exigir_evidencia=True, history=1500)
+    assert el == []
+
+
+def test_bot_con_radar_sin_activos_aptos_no_opera():
+    from broker import SimBroker
+
+    class Sin(SimBroker):
+        intentos = 0
+
+        def get_payout_detail(self, asset):
+            return 0.60, "real"
+
+        def buy(self, *a, **k):
+            Sin.intentos += 1
+            return super().buy(*a, **k)
+
+    import bot
+    logs, _ = _correr_bot(Sin(), max_trades=3, parar_a_los=4, radar=True)
+    assert Sin.intentos == 0 and any("Radar: operando ningún activo" in l for l in logs)
+
+
+def test_noticias_sin_calendario_no_bloquea():
+    import noticias
+    def falla():
+        raise OSError("sin red")
+    ev, err = noticias.cargar_eventos(forzar=True, descargar=falla)
+    assert (ev is None or isinstance(ev, list)) and "sin red" in err
+    assert noticias.evento_cercano("EURUSD", None) is None
 
 
 if __name__ == "__main__":

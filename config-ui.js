@@ -33,6 +33,8 @@ function cfgPorDefecto() {
     filtro_volatilidad: true,
     filtro_tendencia: true,
     payout_minimo: 0.80,
+    filtro_noticias: true,
+    radar: false, radar_max: 3, radar_evidencia: true,
     rotar_estrategia: false,
   };
 }
@@ -69,6 +71,10 @@ function leerFormulario() {
     filtro_volatilidad: $("cfg-f-vol").checked,
     filtro_tendencia: $("cfg-f-tend").checked,
     payout_minimo: Math.min(95, Math.max(50, num("cfg-payout-min", 80))) / 100,
+    filtro_noticias: $("cfg-f-noticias").checked,
+    radar: $("cfg-radar").checked,
+    radar_max: Math.min(10, Math.max(1, Math.round(num("cfg-radar-max", 3)))),
+    radar_evidencia: $("cfg-radar-evid").checked,
     rotar_estrategia: $("cfg-rotar").checked,
     engine_url,
     engine_token: ($("cfg-token").value.trim() || null),
@@ -100,6 +106,10 @@ function pintarFormulario(cfg) {
   $("cfg-f-vol").checked = cfg.filtro_volatilidad ?? true;
   $("cfg-f-tend").checked = cfg.filtro_tendencia ?? true;
   $("cfg-payout-min").value = Math.round((cfg.payout_minimo ?? 0.80) * 100);
+  $("cfg-f-noticias").checked = cfg.filtro_noticias ?? true;
+  $("cfg-radar").checked = cfg.radar ?? false;
+  $("cfg-radar-max").value = cfg.radar_max ?? 3;
+  $("cfg-radar-evid").checked = cfg.radar_evidencia ?? true;
   $("cfg-rotar").checked = cfg.rotar_estrategia ?? false;
   alternarLogin();
 }
