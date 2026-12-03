@@ -21,7 +21,7 @@ import hmac
 import time
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Literal, Optional, Set
 
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -209,10 +209,10 @@ class PeticionBacktest(BaseModel):
 
 
 class ReglaPersonalizada(BaseModel):
-    nombre: str
+    nombre: str = Field(min_length=1, max_length=40)
     indicador: str   # RSI | EMA_Fast | Precio
-    condicion: str   # "<" | ">" | "cruce"
-    valor: float
+    condicion: Literal["<", ">", "cruce"]
+    valor: float = Field(allow_inf_nan=False)
 
 
 class PeticionAIPing(BaseModel):
@@ -239,13 +239,42 @@ def health() -> dict:
     }
 
 
+# Reglas del editor visual: se guardan en disco para que sobrevivan a un reinicio del servidor.
+_REGLAS_FILE = os.path.join(bot.DATA_DIR, "reglas_personalizadas.json")
+_REGLAS: Dict[str, dict] = {}
+
+
+def _cargar_reglas() -> None:
+    try:
+        with open(_REGLAS_FILE, encoding="utf-8") as f:
+            for nombre, r in json.load(f).items():
+                if nombre not in STRATEGIES or nombre in _REGLAS:
+                    STRATEGIES[nombre] = custom_rule_strategy(r["indicador"], r["condicion"], float(r["valor"]))
+                    _REGLAS[nombre] = r
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+
+
+def _guardar_reglas() -> None:
+    try:
+        tmp = _REGLAS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_REGLAS, f, ensure_ascii=False)
+        os.replace(tmp, _REGLAS_FILE)
+    except OSError:
+        pass
+
+
+_cargar_reglas()
+
+
 @app.get("/strategies")
 def listar_estrategias() -> dict:
     """Catálogo para el selector de la web (nombre + descripción legible)."""
     return {
         "total": len(STRATEGIES),
         "estrategias": [
-            {"nombre": n, "descripcion": get_strategy_description(n)}
+            {"nombre": n, "descripcion": get_strategy_description(n), "personalizada": n in _REGLAS}
             for n in sorted(STRATEGIES)
         ],
     }
@@ -506,7 +535,11 @@ def guardar_regla(r: ReglaPersonalizada) -> dict:
         raise HTTPException(status_code=400, detail="Nombre inválido")
     if r.indicador not in ("RSI", "EMA_Fast", "Precio"):
         raise HTTPException(status_code=400, detail="Indicador no soportado")
+    if r.nombre in STRATEGIES and r.nombre not in _REGLAS:
+        raise HTTPException(status_code=409, detail=f"«{r.nombre}» es una estrategia incorporada: elige otro nombre")
     STRATEGIES[r.nombre] = custom_rule_strategy(r.indicador, r.condicion, r.valor)
+    _REGLAS[r.nombre] = {"indicador": r.indicador, "condicion": r.condicion, "valor": r.valor}
+    _guardar_reglas()
     return {"status": "OK", "nombre": r.nombre,
             "descripcion": f"Regla dinámica [{r.indicador} {r.condicion} {r.valor}]"}
 

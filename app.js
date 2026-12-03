@@ -1,7 +1,7 @@
-// TradingLab Â· LÃ³gica de la app (v2 Â· motor binario IQ Option).
-// El nÃºcleo cuantitativo (indicadores, backtest de payoff fijo, exportadores) vive en motor-binario.js.
+// TradingLab · Lógica de la app (v2 · motor binario IQ Option).
+// El núcleo cuantitativo (indicadores, backtest de payoff fijo, exportadores) vive en motor-binario.js.
 import {
-  generarEstrategia, backtest, aJSON, aPython, enviarSenal,
+  generarEstrategia, backtest, aJSON, aPython, enviarSenal, describirCondicion,
 } from "./motor-binario.js";
 import { iniciarDashboard } from "./dashboard.js";
 import { iniciarBacktest } from "./backtest-ui.js";
@@ -17,7 +17,7 @@ const $ = (id) => document.getElementById(id);
 // â”€â”€ Estado â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 const CLAVE_GUARDADO = "tradinglab.v2";
 const UMBRAL_WR = 58;   // descarta estrategias con Win Rate menor
-const PAYOUT = 0.82;    // payout tÃ­pico de IQ Option en pares mayores
+const PAYOUT = 0.82;    // payout típico de IQ Option en pares mayores
 
 let estado = {
   estrategias: [],
@@ -61,7 +61,7 @@ function fmtNum(n, dec = 1) {
 
 // â”€â”€ Mercado simulado (determinista, 1200 velas de 1 min) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Dos tercios para el entrenamiento (in-sample), el tercio final para
-// la validaciÃ³n out-of-sample (OOS) del filtro de robustez.
+// la validación out-of-sample (OOS) del filtro de robustez.
 let serieMercado = { velas: [], cierres: [] };
 
 function crearMercado() {
@@ -87,7 +87,7 @@ function crearMercado() {
   serieMercado = { velas, cierres: velas.map((v) => v.cierre) };
 }
 
-// â”€â”€ GeneraciÃ³n + filtro genÃ©tico por Win Rate â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Generación + filtro genético por Win Rate ────────────────────────────
 function evaluar(e) {
   const r = backtest(e, serieMercado.velas, { payout: PAYOUT });
   Object.assign(e, r);
@@ -160,7 +160,7 @@ function pintarRanking() {
     td(fmtNum(e.acierto, 1) + " %", "num" + (e.acierto >= UMBRAL_WR ? " positivo" : ""));
     td(fmtDinero(e.beneficio), "num " + (e.beneficio >= 0 ? "positivo" : "negativo"));
     td(String(e.operaciones), "num");
-    td(`${e.expiracion}m Â· ${e.gestion.tipo_operacion}`, "num");
+    td(`${e.expiracion}m · ${e.gestion.tipo_operacion}`, "num");
     return fila;
   }));
 }
@@ -213,8 +213,8 @@ function pintarProbador() {
   evaluar(e);
   guardar();
   $("prob-nombre").textContent = e.nombre;
-  $("prob-entrada").textContent = `CALL: ${e.entrada_call.join(" Y ")} Â· PUT: ${e.entrada_put.join(" Y ")}`;
-  $("prob-salida").textContent = `${e.activo} Â· expira ${e.expiracion} min Â· ${e.gestion.monto} USD Â· ${e.gestion.tipo_operacion}`;
+  $("prob-entrada").textContent = `CALL: ${e.entrada_call.map(describirCondicion).join(" Y ")} · PUT: ${e.entrada_put.map(describirCondicion).join(" Y ")}`;
+  $("prob-salida").textContent = `${e.activo} · expira ${e.expiracion} min · ${e.gestion.monto} USD · ${e.gestion.tipo_operacion}`;
   const ben = $("prob-beneficio");
   ben.textContent = fmtDinero(e.beneficio);
   ben.className = "cuadro-valor " + (e.beneficio >= 0 ? "positivo" : "negativo");
@@ -224,12 +224,12 @@ function pintarProbador() {
   $("prob-drawdown").className = "cuadro-valor negativo";
   pintarGraficaCapital(e.ruta);
 
-  // ValidaciÃ³n out-of-sample (tercio final del histÃ³rico, no visto en el filtro).
+  // Validación out-of-sample (tercio final del histórico, no visto en el filtro).
   const mitad = Math.floor(serieMercado.velas.length * 2 / 3);
   const oos = backtest(e, serieMercado.velas.slice(mitad), { payout: PAYOUT });
   const ok = oos.acierto >= UMBRAL_WR && oos.beneficio > 0;
   const celda = $("prob-oos");
-  celda.textContent = `${ok ? "ROBUSTA" : "FRÃGIL"} Â· WR OOS ${fmtNum(oos.acierto, 1)}% Â· PnL ${fmtDinero(oos.beneficio)}`;
+  celda.textContent = `${ok ? "ROBUSTA" : "FRÁGIL"} · WR OOS ${fmtNum(oos.acierto, 1)}% · PnL ${fmtDinero(oos.beneficio)}`;
   celda.className = "cuadro-valor " + (ok ? "positivo" : "negativo");
   pintarRanking();
 }
@@ -268,14 +268,14 @@ async function copiar(texto, boton) {
   try {
     await navigator.clipboard.writeText(texto);
     const t = boton.textContent;
-    boton.textContent = "Â¡Copiado!";
+    boton.textContent = "¡Copiado!";
     setTimeout(() => { boton.textContent = t; }, 1500);
   } catch {
     alert("No se pudo copiar. Selecciona el texto y usa Ctrl+C.");
   }
 }
 
-// â”€â”€ NavegaciÃ³n â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Navegación ───────────────────────────────────────────────────────────────
 function mostrarZona(nombre) {
   for (const seccion of document.querySelectorAll(".zona")) {
     seccion.hidden = seccion.id !== "zona-" + nombre;

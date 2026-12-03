@@ -503,6 +503,32 @@ def test_activo_desconocido_se_omite_y_conexion_se_recupera():
     assert q.asegurar_conexion() is True and estado["reintentos"] == 1      # ya conectado: no reconecta
 
 
+def test_reglas_personalizadas():
+    import tempfile
+    from fastapi.testclient import TestClient
+    import web_service as ws
+    from strategies import STRATEGIES
+    viejo_archivo, viejo_regs = ws._REGLAS_FILE, dict(ws._REGLAS)
+    ws._REGLAS_FILE = os.path.join(tempfile.mkdtemp(), "reglas.json")
+    c = TestClient(ws.app)
+    try:
+        assert c.post("/strategies/custom", json={"nombre": "rsi14_30_70", "indicador": "RSI", "condicion": "<", "valor": 20}).status_code == 409
+        assert c.post("/strategies/custom", json={"nombre": "x", "indicador": "RSI", "condicion": "??", "valor": 20}).status_code == 422
+        r = c.post("/strategies/custom", json={"nombre": "mi_prueba", "indicador": "RSI", "condicion": "<", "valor": 22})
+        assert r.status_code == 200
+        lista = {e["nombre"]: e for e in c.get("/strategies").json()["estrategias"]}
+        assert lista["mi_prueba"]["personalizada"] and not lista["rsi14_30_70"]["personalizada"]
+        # reinicio: se recupera desde el disco
+        STRATEGIES.pop("mi_prueba"); ws._REGLAS.pop("mi_prueba")
+        with open(ws._REGLAS_FILE, encoding="utf-8") as f:
+            assert "mi_prueba" in f.read()
+        ws._cargar_reglas()
+        assert "mi_prueba" in STRATEGIES
+    finally:
+        STRATEGIES.pop("mi_prueba", None)
+        ws._REGLAS.clear(); ws._REGLAS.update(viejo_regs); ws._REGLAS_FILE = viejo_archivo
+
+
 def test_noticias_sin_calendario_no_bloquea():
     import noticias
     def falla():
