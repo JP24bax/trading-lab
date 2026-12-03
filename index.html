@@ -447,6 +447,11 @@
             <input id="cfg-password" type="password" autocomplete="current-password" style="width: 180px;">
           </label>
         </div>
+        <p class="nota-grafica"><b>OTC (todo el día):</b> escribe los activos con el sufijo exacto, p. ej.
+          <code>EURUSD-OTC, GBPUSD-OTC</code>. Cotizan 24/7 (también fines de semana), pero el precio lo genera el bróker, no el
+          mercado real: no hay garantía de ventaja, el payout suele ser menor y el filtro de noticias no se aplica. Para operar
+          todo el día pon horario 0–24, sube «máx. operaciones» (el bot se detiene al llegar al límite) y mantén el motor
+          siempre encendido. Mide OTC por separado: «Evidencia y condiciones» tiene un desglose «mercado».</p>
         <p class="nota-grafica" id="cfg-aviso-sim">Modo simulación: el motor usa datos sintéticos y no toca tu cuenta.
           Cambia a "IQ Option" para operar en la cuenta demo PRACTICE (nunca REAL).</p>
         <div class="fila-botones" style="flex-wrap: wrap; gap: 10px; margin-top: 8px;">

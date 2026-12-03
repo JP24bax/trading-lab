@@ -260,6 +260,17 @@ def cmd_run(a):
     k, cur, amount_acct = money_setup(b, a)
     es_sim = bool(getattr(b, "synthetic", False))
 
+    # Activos que la librería no conoce se rechazarían una y otra vez: se descartan al inicio con aviso claro.
+    desconocidos = [x for x in a.assets if b.reconocido(x) is False]
+    if desconocidos:
+        ON_EVENT("log", text=f"⚠ Activos no reconocidos por la librería (se omiten): {', '.join(desconocidos)}. "
+                             f"Revisa el nombre exacto (ej. EURUSD-OTC).")
+        a.assets = [x for x in a.assets if x not in desconocidos]
+        if not a.assets:
+            ON_EVENT("log", text="✖ Ningún activo válido; no se inicia el bot.")
+            ON_EVENT("badge_status", state="STOPPED", text="Detenido")
+            return
+
     start_bal = b.get_balance()
     prev = load_session_state()
     trades_list = list(prev.get("trades", [])) if prev else []   # historial acumulado entre sesiones
@@ -279,6 +290,7 @@ def cmd_run(a):
     noticias_min = int(getattr(a, "noticias_minutos", 15))
     avisado_noticias = False
     ultima_alerta = None
+    ultimo_chequeo_conexion = time.time()
     usar_radar = bool(getattr(a, "radar", False))
     radar_cada_s = 1800
     prox_radar = 0.0
@@ -317,6 +329,14 @@ def cmd_run(a):
                 ON_EVENT("badge_status", state="PAUSED_LIMIT", text="Fuera de Horario")
                 time.sleep(5)
                 continue
+
+            if not es_sim and time.time() - ultimo_chequeo_conexion > 60:
+                ultimo_chequeo_conexion = time.time()
+                if not b.asegurar_conexion():
+                    ON_EVENT("conn_status", state="DISCONNECTED", msg="Sin conexión con el bróker")
+                    ON_EVENT("log", text="⚠ Sin conexión con el bróker; se reintenta en 1 min.")
+                    time.sleep(10)
+                    continue
 
             if usar_radar and time.time() >= prox_radar:
                 prox_radar = time.time() + radar_cada_s
@@ -376,7 +396,7 @@ def cmd_run(a):
                 avisado_cerrado[asset] = True
 
                 # ── Noticias de impacto alto ────────────────────────────────
-                if usar_noticias:
+                if usar_noticias and not asset.upper().endswith("-OTC"):    # OTC: precio del bróker, no reacciona a noticias reales
                     eventos, err_cal = noticias.cargar_eventos()
                     if eventos is None and not avisado_noticias:
                         ON_EVENT("log", text=f"⚠ Filtro de noticias sin calendario ({err_cal}); se opera sin él hasta que haya datos.")

@@ -84,6 +84,9 @@ def construir_plan(b, assets, expiry=1, payout_min=0.80, cfg_f=None, history=500
         avisos.append("Datos SINTÉTICOS: ninguna estrategia puede tener ventaja; el plan solo sirve para probar la interfaz.")
     if not flt.en_horario(hora, start_hour, end_hour):
         avisos.append(f"Ahora son las {hora:02d}h (hora local) y tu ventana de operación es {start_hour}h–{end_hour}h.")
+    if any(x.upper().endswith("-OTC") for x in assets):
+        avisos.append("Activos OTC: cotizan 24/7 pero el precio lo genera el bróker (no es el mercado real) y suele pagar menos. "
+                      "Los resultados de OTC no se pueden extrapolar al mercado regular: mídelos por separado.")
     if alerta["nivel"] == "alerta":
         avisos.append(alerta["texto"])
     if demo.get("nivel") != "good":

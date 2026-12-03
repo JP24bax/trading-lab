@@ -37,6 +37,12 @@ class SimBroker:
     def abierto(self, asset, minutes=1):
         return True
 
+    def asegurar_conexion(self):
+        return True
+
+    def reconocido(self, asset):
+        return True
+
     def candles(self, asset, size=60, count=200):
         r = self.rng.normal(0, 0.0004, count + 1)
         c = self.price * np.exp(np.cumsum(r))
@@ -90,6 +96,10 @@ class IQBroker:
                 ok, reason = self.api.connect()
                 if ok:
                     self.api.change_balance(self.account)
+                    try:
+                        self.api.update_ACTIVES_OPCODE()      # resuelve activos nuevos/OTC que no estén en la tabla fija
+                    except Exception:
+                        pass
                     self.on_status("CONNECTED", "Conectado a IQ Option (PRACTICE)")
                     return True
                 
@@ -109,6 +119,27 @@ class IQBroker:
 
     def connect(self, on_status=None):
         return self.connect_with_retry(max_retries=5, on_status=on_status)
+
+    def asegurar_conexion(self):
+        """Sesiones largas (todo el día): si el websocket se cayó, reconecta. True si hay conexión."""
+        try:
+            if self.api.check_connect():
+                return True
+        except Exception:
+            pass
+        try:
+            return bool(self.connect_with_retry(max_retries=5))
+        except Exception:
+            return False
+
+    def reconocido(self, asset):
+        """False si la librería no conoce el activo (la orden se rechazaría con «asset not available»);
+        None si no se pudo comprobar."""
+        try:
+            from iqoptionapi import constants
+            return asset in constants.ACTIVES
+        except Exception:
+            return None
 
     def _num(self, v):
         if isinstance(v, dict):
