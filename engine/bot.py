@@ -34,6 +34,42 @@ ENFRIAMIENTO_RECHAZO_S = 300
 MAX_FALLOS_SEGUIDOS = 5
 
 STOP = threading.Event()
+
+# ── Cola de aprobación manual (opt-in): la persona confirma cada operación antes de enviarla ──
+APROBACION_S = 30                      # segundos para decidir; si no responde, la señal se descarta
+_PENDIENTES: dict = {}
+_PEND_LOCK = threading.Lock()
+
+
+def responder_senal(senal_id, aprobar):
+    """Resuelve una señal pendiente. Devuelve False si ya no existe (expiró o id inválido)."""
+    with _PEND_LOCK:
+        p = _PENDIENTES.get(senal_id)
+    if not p:
+        return False
+    p["ok"] = bool(aprobar)
+    p["evento"].set()
+    return True
+
+
+def _pedir_aprobacion(asset, sig, strat_name, segundos):
+    """Publica la señal y espera la respuesta. True solo si la persona aprobó a tiempo."""
+    import uuid
+    sid = uuid.uuid4().hex[:8]
+    p = {"evento": threading.Event(), "ok": None}
+    with _PEND_LOCK:
+        _PENDIENTES[sid] = p
+    ON_EVENT("signal_pending", id=sid, asset=asset, direction=sig, strategy=strat_name, segundos=segundos)
+    fin = time.time() + segundos
+    try:
+        while time.time() < fin and not STOP.is_set() and not p["evento"].wait(0.25):
+            pass
+    finally:
+        with _PEND_LOCK:
+            _PENDIENTES.pop(sid, None)
+    resultado = "aprobada" if p["ok"] else ("rechazada" if p["ok"] is False else "expirada")
+    ON_EVENT("signal_resolved", id=sid, resultado=resultado)
+    return p["ok"] is True
 STOP_SOFT = threading.Event()
 ON_EVENT = lambda kind, **data: None
 
@@ -379,6 +415,12 @@ def cmd_run(a):
                     ON_EVENT("log", text=f"🛡 Filtro IA vetó la operación en {asset}: {why}")
                     ON_EVENT("ai_veto", asset=asset, direction=sig, reason=why)
                     continue
+
+                # ── Aprobación manual (opt-in) ──────────────────────────────
+                if getattr(a, "aprobar_manual", False):
+                    if not _pedir_aprobacion(asset, sig, strat_name, int(getattr(a, "aprobacion_segundos", APROBACION_S))):
+                        ON_EVENT("log", text=f"✋ Señal en {asset} no aprobada (rechazada o sin respuesta a tiempo); se omite.")
+                        continue
 
                 # ── Importe: % del saldo, y SOLO se reduce tras rachas en contra (nunca martingala) ──
                 current_amount = _importe(a, b.get_balance(), amount_acct)

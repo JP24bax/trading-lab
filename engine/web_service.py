@@ -178,6 +178,8 @@ class ConfigSesion(BaseModel):
     filtro_tendencia: bool = True
     payout_minimo: float = Field(default=0.80, ge=0.5, le=0.95)
     tz_offset: int = Field(default=-5, ge=-12, le=14)   # zona horaria de start_hour/end_hour (Colombia = -5)
+    aprobar_manual: bool = False                        # confirmar cada operación a mano antes de enviarla
+    aprobacion_segundos: int = Field(default=30, ge=10, le=50)
     radar: bool = False                                 # elegir solo los activos aptos del listado, cada 30 min
     radar_max: int = Field(default=3, ge=1, le=10)
     radar_evidencia: bool = True                        # exigir ventaja walk-forward demostrada (si no, solo disponibilidad)
@@ -394,6 +396,19 @@ def analisis_operaciones() -> dict:
     Los grupos con menos de 100 operaciones se marcan como ruido."""
     trades = (bot.load_session_state() or {}).get("trades", [])
     return backtest._num(analisis.analizar_operaciones(trades))
+
+
+class RespuestaSenal(BaseModel):
+    id: str
+    aprobar: bool
+
+
+@app.post("/session/aprobar")
+def aprobar_senal(r: RespuestaSenal) -> dict:
+    """Aprueba o rechaza una señal pendiente (modo de aprobación manual)."""
+    if not bot.responder_senal(r.id, r.aprobar):
+        raise HTTPException(status_code=404, detail="La señal ya expiró o no existe")
+    return {"ok": True}
 
 
 @app.get("/session/alerta")

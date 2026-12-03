@@ -261,6 +261,15 @@
         <div id="motor-log" class="motor-log"></div>
       </div>
 
+      <div class="tarjeta" id="aprob-tarjeta" hidden>
+        <h2>Señal pendiente de aprobación</h2>
+        <p class="bt-veredicto warn" id="aprob-texto"></p>
+        <div class="fila-botones">
+          <button id="aprob-si">✅ Aprobar</button>
+          <button id="aprob-no">❌ Rechazar</button>
+        </div>
+      </div>
+
       <div class="tarjeta">
         <h2>Plan del día</h2>
         <p class="regla">Antes de operar: qué activos están abiertos, su payout y si el walk-forward muestra ventaja fuera de
@@ -494,6 +503,10 @@
             <input id="cfg-payout-min" type="number" min="50" max="95" step="1" style="width: 70px;">
           </label>
           <label class="campo-capital"><input id="cfg-f-noticias" type="checkbox" checked> No operar ±15 min de noticias de impacto alto</label>
+          <label class="campo-capital"><input id="cfg-aprobar" type="checkbox"> Aprobar cada operación a mano</label>
+          <label class="campo-capital">Segundos para decidir:
+            <input id="cfg-aprobar-seg" type="number" min="10" max="50" step="5" style="width: 60px;">
+          </label>
           <label class="campo-capital"><input id="cfg-radar" type="checkbox"> Radar: elegir solo los activos aptos del listado (cada 30 min)</label>
           <label class="campo-capital">Máx. activos:
             <input id="cfg-radar-max" type="number" min="1" max="10" step="1" style="width: 60px;">

@@ -34,6 +34,7 @@ function cfgPorDefecto() {
     filtro_tendencia: true,
     payout_minimo: 0.80,
     filtro_noticias: true,
+    aprobar_manual: false, aprobacion_segundos: 30,
     radar: false, radar_max: 3, radar_evidencia: true,
     rotar_estrategia: false,
   };
@@ -72,6 +73,8 @@ function leerFormulario() {
     filtro_tendencia: $("cfg-f-tend").checked,
     payout_minimo: Math.min(95, Math.max(50, num("cfg-payout-min", 80))) / 100,
     filtro_noticias: $("cfg-f-noticias").checked,
+    aprobar_manual: $("cfg-aprobar").checked,
+    aprobacion_segundos: Math.min(50, Math.max(10, Math.round(num("cfg-aprobar-seg", 30)))),
     radar: $("cfg-radar").checked,
     radar_max: Math.min(10, Math.max(1, Math.round(num("cfg-radar-max", 3)))),
     radar_evidencia: $("cfg-radar-evid").checked,
@@ -107,6 +110,8 @@ function pintarFormulario(cfg) {
   $("cfg-f-tend").checked = cfg.filtro_tendencia ?? true;
   $("cfg-payout-min").value = Math.round((cfg.payout_minimo ?? 0.80) * 100);
   $("cfg-f-noticias").checked = cfg.filtro_noticias ?? true;
+  $("cfg-aprobar").checked = cfg.aprobar_manual ?? false;
+  $("cfg-aprobar-seg").value = cfg.aprobacion_segundos ?? 30;
   $("cfg-radar").checked = cfg.radar ?? false;
   $("cfg-radar-max").value = cfg.radar_max ?? 3;
   $("cfg-radar-evid").checked = cfg.radar_evidencia ?? true;

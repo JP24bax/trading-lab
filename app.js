@@ -8,6 +8,7 @@ import { iniciarBacktest } from "./backtest-ui.js";
 import { iniciarConfig } from "./config-ui.js";
 import { iniciarAnalisis } from "./analisis-ui.js";
 import { iniciarPlan } from "./plan-ui.js";
+import { iniciarAprobacion } from "./aprobacion-ui.js";
 import { iniciarReglas } from "./reglas-ui.js";
 
 // Atajo para coger elementos del HTML por su id.
@@ -407,5 +408,6 @@ iniciarBacktest();
 iniciarConfig();
 iniciarAnalisis();
 iniciarPlan();
+iniciarAprobacion();
 iniciarReglas();
 console.log("TradingLab v2 (binarias IQ Option) arrancada.");

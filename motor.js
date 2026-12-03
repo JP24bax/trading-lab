@@ -119,6 +119,7 @@ export const backtestSingle = (nombre, p = {}) => {
 export const guardarRegla = (r) => api("/strategies/custom", r);
 export const analisisOperaciones = () => api("/session/analisis");
 export const veredictoDemo = () => api("/session/demo");
+export const responderSenal = (id, aprobar) => api("/session/aprobar", { id, aprobar });
 export const alertaDiario = () => api("/session/alerta");
 export const planHoy = (p) => api("/plan/hoy", p);
 export const planUltimo = () => api("/plan/ultimo");

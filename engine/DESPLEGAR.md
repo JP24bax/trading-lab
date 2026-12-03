@@ -91,3 +91,12 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 - «Exigir ventaja demostrada» (activado por defecto, solo con bróker real): además pide walk-forward positivo fuera de
   muestra. Si ningún activo lo cumple, el bot no opera y lo dice en el registro («📡 Radar»): es el comportamiento honesto.
 - Límite: con estrategia «auto» la elección sigue haciéndose sobre el primer activo del listado.
+
+## Aprobación manual de señales
+
+- Casilla «Aprobar cada operación a mano» (Configuración). Cada señal que pasa los filtros aparece en la tarjeta
+  «Señal pendiente de aprobación» (Motor Bot) con cuenta regresiva; si no respondes a tiempo (10-50 s, 30 por defecto)
+  se descarta. Nunca se opera por defecto sin respuesta.
+- API: `POST /session/aprobar {id, aprobar}`; eventos WebSocket `signal_pending` y `signal_resolved`.
+- La entrada se retrasa hasta los segundos que tardes en aprobar dentro de la vela; para mantener la medición honesta,
+  usa la misma modalidad (manual o automática) durante toda la prueba de demo.

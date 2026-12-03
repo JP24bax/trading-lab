@@ -168,7 +168,7 @@ def test_grupos_pequenos_son_ruido():
 
 
 # ── Robustez ante rechazos del bróker ───────────────────────────────────────
-def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None, radar=False):
+def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None, radar=False, aprobar=False):
     """Ejecuta cmd_run con un bróker de prueba y devuelve (logs, hilos_ok). No toca session_state.json real."""
     import tempfile
     import threading
@@ -187,7 +187,8 @@ def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=No
     a = SimpleNamespace(sim=True, assets=assets or ["EURUSD"], amount=5000, expiry=1, history=600, strategy="_siempre_call",
                         max_loss=10**9, max_streak=99, max_trades=max_trades, risk_pct=1.0,
                         filtro_volatilidad=False, filtro_tendencia=False, payout_minimo=(0.8 if radar else 0.5), ai="none",
-                        radar=radar, radar_max=3, radar_evidencia=False)
+                        radar=radar, radar_max=3, radar_evidencia=False,
+                        aprobar_manual=aprobar, aprobacion_segundos=2)
     bot.STOP.clear()
     if parar_a_los:
         threading.Timer(parar_a_los, bot.STOP.set).start()
@@ -407,6 +408,49 @@ def test_bot_con_radar_sin_activos_aptos_no_opera():
     import bot
     logs, _ = _correr_bot(Sin(), max_trades=3, parar_a_los=4, radar=True)
     assert Sin.intentos == 0 and any("Radar: operando ningún activo" in l for l in logs)
+
+
+def test_aprobacion_manual():
+    import threading
+    import bot
+    eventos = []
+    viejo = bot.ON_EVENT
+    bot.ON_EVENT = lambda kind, **d: eventos.append((kind, d))
+    bot.STOP.clear()
+    try:
+        def responder(ok):
+            for _ in range(100):
+                ids = [d["id"] for k, d in eventos if k == "signal_pending"]
+                if ids:
+                    bot.responder_senal(ids[-1], ok)
+                    return
+                import time as _t; _t.sleep(0.05)
+        threading.Thread(target=responder, args=(True,)).start()
+        assert bot._pedir_aprobacion("EURUSD", 1, "x", 5) is True
+        eventos.clear()
+        threading.Thread(target=responder, args=(False,)).start()
+        assert bot._pedir_aprobacion("EURUSD", 1, "x", 5) is False
+        eventos.clear()
+        assert bot._pedir_aprobacion("EURUSD", 1, "x", 1) is False                # sin respuesta: se descarta
+        assert eventos[-1][1]["resultado"] == "expirada"
+        assert bot.responder_senal("inexistente", True) is False
+    finally:
+        bot.ON_EVENT = viejo
+
+
+def test_bot_con_aprobacion_sin_respuesta_no_opera():
+    from broker import SimBroker
+
+    class B(SimBroker):
+        intentos = 0
+
+        def buy(self, *a, **k):
+            B.intentos += 1
+            return super().buy(*a, **k)
+
+    import bot
+    logs, _l = _correr_bot(B(), max_trades=3, parar_a_los=6, aprobar=True)
+    assert B.intentos == 0 and any("no aprobada" in l for l in logs)
 
 
 def test_noticias_sin_calendario_no_bloquea():
