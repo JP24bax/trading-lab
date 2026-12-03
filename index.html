@@ -262,12 +262,24 @@
       </div>
 
       <div class="tarjeta">
+        <h2>Plan del día</h2>
+        <p class="regla">Antes de operar: qué activos están abiertos, su payout y si el walk-forward muestra ventaja fuera de
+          muestra, más las advertencias del día. Usa los activos, el modo y los filtros de la pestaña Configuración.
+          Solo informa: tú decides. Si ningún activo tiene ventaja demostrada, lo razonable es no operar.</p>
+        <div class="fila-botones"><button id="btn-plan">📋 Generar plan de hoy</button></div>
+        <p class="nota-grafica" id="plan-estado"></p>
+        <ul id="plan-avisos"></ul>
+        <div id="plan-activos"></div>
+      </div>
+
+      <div class="tarjeta">
         <h2>Evidencia y condiciones</h2>
         <p class="regla">¿Hay evidencia para pasar a dinero real? Solo cuentan operaciones de la cuenta DEMO de IQ Option
           (las de simulación son azar). Mínimo 100 operaciones, mejor 200, con UNA estrategia fija, comparadas contra el
           punto de equilibrio. Abajo, dónde se gana o se pierde; los grupos con menos de 100 operaciones son ruido.</p>
         <div class="fila-botones"><button id="btn-analisis">🔄 Actualizar análisis</button></div>
         <p class="bt-veredicto" id="demo-veredicto" hidden></p>
+        <p class="bt-veredicto" id="demo-alerta" hidden></p>
         <p class="nota-grafica" id="demo-detalle"></p>
         <div id="analisis-dims"></div>
       </div>

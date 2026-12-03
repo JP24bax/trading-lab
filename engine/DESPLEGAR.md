@@ -62,3 +62,14 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 2. **Demo**: una estrategia fija, 100-200 operaciones en cuenta DEMO. La tarjeta «Evidencia y condiciones» (pestaña
    Motor Bot) las compara con el punto de equilibrio. Las operaciones simuladas no cuentan.
 3. Si no supera el equilibrio con claridad, no se pasa a dinero real. «Ninguna estrategia gana» es un resultado válido.
+
+## Diario y Plan del día
+
+- **Diario (alerta):** cada 10 operaciones reales el bot revisa si la estrategia en uso rinde por debajo del equilibrio con
+  p < 0.01 y ≥100 operaciones (`analisis.alerta_diario`). Solo avisa en el registro; no detiene el bot. También en
+  `GET /session/alerta` y en la tarjeta «Evidencia y condiciones».
+- **Plan del día:** `POST /plan/hoy` (tarjeta en Motor Bot) y `GET /plan/ultimo`. Informa: activos abiertos, payout,
+  walk-forward fuera de muestra y advertencias. Con datos sintéticos nunca recomienda nada.
+- **Plan programado (opcional):** `TRADINGLAB_PLAN_HORA=8:30` (hora Colombia), `TRADINGLAB_PLAN_ACTIVOS=EURUSD,GBPUSD`,
+  más `IQ_EMAIL`/`IQ_PASSWORD`. Requiere servidor siempre encendido (en Render gratis se duerme) y `TRADINGLAB_DATA_DIR`
+  en un disco persistente para conservar `plan_dia.json`.

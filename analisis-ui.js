@@ -2,7 +2,7 @@
 // 1) Puerta de la demo: ¿hay evidencia (100-200 ops, una estrategia, vs equilibrio) para pensar en dinero real?
 // 2) ¿En qué condiciones se gana o se pierde? (hora, activo, estrategia, volatilidad, tendencia).
 // Los grupos con menos de 100 operaciones se muestran atenuados: son ruido, no conclusiones.
-import { analisisOperaciones, veredictoDemo } from "./motor.js";
+import { analisisOperaciones, veredictoDemo, alertaDiario } from "./motor.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,7 +55,11 @@ async function actualizar() {
   const boton = $("btn-analisis");
   boton.disabled = true;
   try {
-    const [demo, an] = await Promise.all([veredictoDemo(), analisisOperaciones()]);
+    const [demo, an, alerta] = await Promise.all([veredictoDemo(), analisisOperaciones(), alertaDiario()]);
+    const av = $("demo-alerta");
+    av.hidden = false;
+    av.textContent = alerta.texto;
+    av.className = "bt-veredicto " + (alerta.nivel === "alerta" ? "error" : alerta.nivel === "ok" ? "exito" : "warn");
     const v = $("demo-veredicto");
     v.hidden = false;
     v.textContent = demo.texto;

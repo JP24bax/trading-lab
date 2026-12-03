@@ -296,6 +296,46 @@ def test_token_de_acceso():
         else:
             os.environ["TRADINGLAB_TOKEN"] = viejo
 
+def _ops(n, wins, estrategia="rsi14_30_70", sim=False):
+    return [dict(sim=sim, strategy=estrategia, direction=1, won=i < wins, payout=0.85) for i in range(n)]
+
+
+def test_alerta_diario_exige_muestra_y_significancia():
+    # mala racha corta: NO alerta
+    assert analisis.alerta_diario(_ops(40, 10), "rsi14_30_70")["nivel"] == "info"
+    # 200 ops con 40 % (equilibrio 54 %): alerta
+    assert analisis.alerta_diario(_ops(200, 80), "rsi14_30_70")["nivel"] == "alerta"
+    # 200 ops con 52 %: por debajo del equilibrio pero compatible con el azar: NO alerta
+    assert analisis.alerta_diario(_ops(200, 104), "rsi14_30_70")["nivel"] == "ok"
+    # las simuladas no cuentan
+    assert analisis.alerta_diario(_ops(200, 80, sim=True), "rsi14_30_70")["nivel"] == "info"
+
+
+def test_plan_del_dia_sintetico_no_recomienda():
+    import plan
+    from broker import SimBroker
+    p = plan.construir_plan(SimBroker(), ["EURUSD"], history=1500, trades=[])
+    assert p["sintetico"] and p["recomendados"] == []
+    assert any("SINTÉTICOS" in a for a in p["avisos"])
+    assert p["activos"][0]["asset"] == "EURUSD"
+
+
+def test_plan_activo_con_payout_bajo_se_descarta():
+    import plan
+    from broker import SimBroker
+    b = SimBroker()
+    b.get_payout_detail = lambda asset: (0.70, "real")
+    f = plan._evaluar_activo(b, "EURUSD", 1, 0.80, None, 1500)
+    assert f["nivel"] == "bad" and "Payout" in f["motivo"]
+
+
+def test_segundos_hasta_hora_local():
+    import plan
+    ahora = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)      # 07:00 en Colombia
+    assert plan.segundos_hasta(8, 30, ahora_utc=ahora) == 90 * 60
+    assert plan.segundos_hasta(6, 0, ahora_utc=ahora) == 23 * 3600
+
+
 if __name__ == "__main__":
     pruebas = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     fallos = 0
