@@ -73,3 +73,12 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 - **Plan programado (opcional):** `TRADINGLAB_PLAN_HORA=8:30` (hora Colombia), `TRADINGLAB_PLAN_ACTIVOS=EURUSD,GBPUSD`,
   más `IQ_EMAIL`/`IQ_PASSWORD`. Requiere servidor siempre encendido (en Render gratis se duerme) y `TRADINGLAB_DATA_DIR`
   en un disco persistente para conservar `plan_dia.json`.
+
+## Filtro de noticias
+
+- Descarta señales ±15 min (más la expiración) de noticias de **impacto alto** que tocan las monedas del activo
+  (EURUSD → EUR y USD). Calendario público semanal de Forex Factory (`nfs.faireconomy.media`), en caché 1 h.
+- Solo con bróker real (en simulación no aplica). Si el calendario no se puede descargar, NO bloquea y avisa una vez en el
+  registro; el servidor necesita salida a internet hacia ese host.
+- No se puede medir en el backtest (no hay calendario histórico): se evalúa en vivo con «Evidencia y condiciones».
+- API: `GET /noticias/hoy?assets=EURUSD,GBPUSD`. El Plan del día lista las noticias de hoy.

@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 import analisis
 import backtest as bt
 import filtros as flt
+import noticias
 
 DATA_DIR = os.environ.get("TRADINGLAB_DATA_DIR", os.path.dirname(os.path.abspath(__file__)))
 PLAN_FILE = os.path.join(DATA_DIR, "plan_dia.json")
@@ -74,6 +75,14 @@ def construir_plan(b, assets, expiry=1, payout_min=0.80, cfg_f=None, history=500
         avisos.append(alerta["texto"])
     if demo.get("nivel") != "good":
         avisos.append("La puerta de demo aún no respalda dinero real: " + demo["texto"])
+    if not sint:
+        eventos, err = noticias.cargar_eventos()
+        if eventos is None:
+            avisos.append(f"No se pudo leer el calendario económico ({err}): revisa las noticias a mano.")
+        else:
+            for e in noticias.eventos_de_hoy(assets, eventos, tz):
+                avisos.append(f"Noticia de impacto alto hoy {e['hora_local']} (hora local): {e['moneda']} {e['titulo']}. "
+                              f"El bot no opera esos activos ±15 min.")
     recomendados = [f["asset"] for f in filas if f.get("nivel") == "good"]
     if not recomendados and not sint:
         avisos.append("Ningún activo tiene ventaja demostrada fuera de muestra hoy. Lo más sensato es no operar o seguir solo en demo.")

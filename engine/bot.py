@@ -14,6 +14,7 @@ import pandas as pd
 import moneda
 from ai_filter import PROVIDERS, ai_veto
 import analisis
+import noticias
 import backtest as bt
 import filtros as flt
 from backtest import check_strategy, search
@@ -237,6 +238,9 @@ def cmd_run(a):
     en_pausa = {}                                                  # asset -> instante hasta el que no se opera
     fallos_seguidos = 0
     avisado_cerrado = {}                                           # asset -> último estado informado
+    usar_noticias = bool(getattr(a, "filtro_noticias", True)) and not es_sim
+    noticias_min = int(getattr(a, "noticias_minutos", 15))
+    avisado_noticias = False
     ultima_alerta = None
 
     ranking = _ranking_estrategias(b, a)
@@ -310,6 +314,17 @@ def cmd_run(a):
                     bloqueos["activo cerrado"] = bloqueos.get("activo cerrado", 0) + 1
                     continue
                 avisado_cerrado[asset] = True
+
+                # ── Noticias de impacto alto ────────────────────────────────
+                if usar_noticias:
+                    eventos, err_cal = noticias.cargar_eventos()
+                    if eventos is None and not avisado_noticias:
+                        ON_EVENT("log", text=f"⚠ Filtro de noticias sin calendario ({err_cal}); se opera sin él hasta que haya datos.")
+                        avisado_noticias = True
+                    ev = noticias.evento_cercano(asset, eventos, a.expiry, noticias_min, noticias_min, ahora_utc=ahora_utc)
+                    if ev:
+                        bloquear("noticia", asset, noticias.motivo(ev, tz=tz))
+                        continue
 
                 # ── Filtros de contexto ─────────────────────────────────────
                 try:

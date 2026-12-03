@@ -33,6 +33,7 @@ import bot
 import backtest
 import analisis
 import plan as plan_mod
+import noticias
 import filtros as flt
 from ai_filter import LABELS, PROVIDERS, ai_ping, get_key, save_key
 from strategies import STRATEGIES, custom_rule_strategy, get_strategy_description
@@ -177,6 +178,8 @@ class ConfigSesion(BaseModel):
     filtro_tendencia: bool = True
     payout_minimo: float = Field(default=0.80, ge=0.5, le=0.95)
     tz_offset: int = Field(default=-5, ge=-12, le=14)   # zona horaria de start_hour/end_hour (Colombia = -5)
+    filtro_noticias: bool = True                        # no operar cerca de noticias de impacto alto (solo bróker real)
+    noticias_minutos: int = Field(default=15, ge=0, le=60)
     rotar_estrategia: bool = False                      # rotar tras perder = sesgo del jugador; solo opt-in
     cop_rate: Optional[float] = None
     email: Optional[str] = None
@@ -438,6 +441,14 @@ def plan_hoy(p: PeticionPlan) -> dict:
         raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"No se pudo generar el plan: {e}")
+
+
+@app.get("/noticias/hoy")
+def noticias_hoy(assets: str = "EURUSD") -> dict:
+    """Noticias de impacto alto de hoy (hora Colombia) que tocan los activos indicados (separados por coma)."""
+    eventos, err = noticias.cargar_eventos()
+    lista = [x.strip() for x in assets.split(",") if x.strip()]
+    return {"disponible": eventos is not None, "error": err, "eventos": noticias.eventos_de_hoy(lista, eventos)}
 
 
 @app.get("/plan/ultimo")

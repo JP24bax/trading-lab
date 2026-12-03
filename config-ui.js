@@ -33,6 +33,7 @@ function cfgPorDefecto() {
     filtro_volatilidad: true,
     filtro_tendencia: true,
     payout_minimo: 0.80,
+    filtro_noticias: true,
     rotar_estrategia: false,
   };
 }
@@ -69,6 +70,7 @@ function leerFormulario() {
     filtro_volatilidad: $("cfg-f-vol").checked,
     filtro_tendencia: $("cfg-f-tend").checked,
     payout_minimo: Math.min(95, Math.max(50, num("cfg-payout-min", 80))) / 100,
+    filtro_noticias: $("cfg-f-noticias").checked,
     rotar_estrategia: $("cfg-rotar").checked,
     engine_url,
     engine_token: ($("cfg-token").value.trim() || null),
@@ -100,6 +102,7 @@ function pintarFormulario(cfg) {
   $("cfg-f-vol").checked = cfg.filtro_volatilidad ?? true;
   $("cfg-f-tend").checked = cfg.filtro_tendencia ?? true;
   $("cfg-payout-min").value = Math.round((cfg.payout_minimo ?? 0.80) * 100);
+  $("cfg-f-noticias").checked = cfg.filtro_noticias ?? true;
   $("cfg-rotar").checked = cfg.rotar_estrategia ?? false;
   alternarLogin();
 }

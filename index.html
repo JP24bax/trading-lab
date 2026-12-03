@@ -493,9 +493,10 @@
           <label class="campo-capital">Payout mínimo (%):
             <input id="cfg-payout-min" type="number" min="50" max="95" step="1" style="width: 70px;">
           </label>
+          <label class="campo-capital"><input id="cfg-f-noticias" type="checkbox" checked> No operar ±15 min de noticias de impacto alto</label>
           <label class="campo-capital"><input id="cfg-rotar" type="checkbox"> Rotar de estrategia tras perder (no recomendado)</label>
         </div>
-        <p class="nota-grafica">Cada filtro descarta la señal y deja una línea «🚫» en el registro. Fines de semana el
+        <p class="nota-grafica">Cada filtro descarta la señal y deja una línea «🚫» en el registro. El filtro de noticias usa un calendario público y solo se aplica con IQ Option (no se puede medir en el backtest: no hay calendario histórico). Fines de semana el
           motor no opera activos que no sean OTC (el mercado está cerrado). Rotar de estrategia tras perder es el sesgo del
           jugador: no mejora nada y dificulta medir una estrategia fija.</p>
       </div>

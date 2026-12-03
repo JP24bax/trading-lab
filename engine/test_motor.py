@@ -5,7 +5,7 @@ múltiples, calendario/horarios, tamaño de las operaciones y la puerta de la cu
 import math
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -168,7 +168,7 @@ def test_grupos_pequenos_son_ruido():
 
 
 # ── Robustez ante rechazos del bróker ───────────────────────────────────────
-def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None):
+def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None):
     """Ejecuta cmd_run con un bróker de prueba y devuelve (logs, hilos_ok). No toca session_state.json real."""
     import tempfile
     import threading
@@ -184,7 +184,7 @@ def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None):
     bot.broker_from_args = lambda a: broker
     bot.ENFRIAMIENTO_RECHAZO_S = 0
     STRATEGIES["_siempre_call"] = lambda df: pd.Series(1, index=df.index)
-    a = SimpleNamespace(sim=True, assets=["EURUSD"], amount=5000, expiry=1, history=600, strategy="_siempre_call",
+    a = SimpleNamespace(sim=True, assets=assets or ["EURUSD"], amount=5000, expiry=1, history=600, strategy="_siempre_call",
                         max_loss=10**9, max_streak=99, max_trades=max_trades, risk_pct=1.0,
                         filtro_volatilidad=False, filtro_tendencia=False, payout_minimo=0.5, ai="none")
     bot.STOP.clear()
@@ -334,6 +334,53 @@ def test_segundos_hasta_hora_local():
     ahora = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)      # 07:00 en Colombia
     assert plan.segundos_hasta(8, 30, ahora_utc=ahora) == 90 * 60
     assert plan.segundos_hasta(6, 0, ahora_utc=ahora) == 23 * 3600
+
+
+def test_filtro_noticias():
+    import noticias
+    ahora = datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc)          # 08:30 Colombia
+    crudo = [{"date": "2026-12-04T08:30:00-05:00", "country": "USD", "impact": "High", "title": "Non-Farm Payrolls"},
+             {"date": "2026-12-04T08:35:00-05:00", "country": "JPY", "impact": "High", "title": "otro"},
+             {"date": "2026-12-04T08:31:00-05:00", "country": "USD", "impact": "Low", "title": "menor"}]
+    ev = noticias._parsear(crudo)
+    assert noticias.monedas_de("EURUSD-OTC") == {"EUR", "USD"}
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora)["titulo"] == "Non-Farm Payrolls"
+    assert noticias.evento_cercano("EURGBP", ev, 1, 15, 15, ahora_utc=ahora) is None        # moneda no afectada
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora + timedelta(minutes=40)) is None
+    assert noticias.evento_cercano("EURUSD", ev, 1, 15, 15, ahora_utc=ahora + timedelta(minutes=14)) is not None
+    assert len(noticias.eventos_de_hoy(["EURUSD"], ev, ahora_utc=ahora)) == 1                # solo impacto alto
+
+
+def test_bot_no_opera_en_noticia_de_impacto_alto():
+    import noticias
+    from broker import SimBroker
+
+    class Real(SimBroker):
+        synthetic = False
+        intentos = 0
+
+        def buy(self, *a, **k):
+            Real.intentos += 1
+            return super().buy(*a, **k)
+
+    ahora = datetime.now(timezone.utc)
+    crudo = [{"date": (ahora + timedelta(minutes=5)).isoformat(), "country": "USD", "impact": "High", "title": "NFP"}]
+    noticias.cargar_eventos(forzar=True, descargar=lambda: crudo)
+    try:
+        logs, _ = _correr_bot(Real(), max_trades=3, parar_a_los=4, assets=["EURUSD-OTC"])
+    finally:
+        noticias._cache.update(t=0.0, eventos=None, error=None)
+    assert Real.intentos == 0, "operó cerca de una noticia de impacto alto"
+    assert any("noticia de impacto alto" in l for l in logs)
+
+
+def test_noticias_sin_calendario_no_bloquea():
+    import noticias
+    def falla():
+        raise OSError("sin red")
+    ev, err = noticias.cargar_eventos(forzar=True, descargar=falla)
+    assert (ev is None or isinstance(ev, list)) and "sin red" in err
+    assert noticias.evento_cercano("EURUSD", None) is None
 
 
 if __name__ == "__main__":
