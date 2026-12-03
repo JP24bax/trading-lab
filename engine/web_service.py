@@ -178,6 +178,9 @@ class ConfigSesion(BaseModel):
     filtro_tendencia: bool = True
     payout_minimo: float = Field(default=0.80, ge=0.5, le=0.95)
     tz_offset: int = Field(default=-5, ge=-12, le=14)   # zona horaria de start_hour/end_hour (Colombia = -5)
+    radar: bool = False                                 # elegir solo los activos aptos del listado, cada 30 min
+    radar_max: int = Field(default=3, ge=1, le=10)
+    radar_evidencia: bool = True                        # exigir ventaja walk-forward demostrada (si no, solo disponibilidad)
     filtro_noticias: bool = True                        # no operar cerca de noticias de impacto alto (solo bróker real)
     noticias_minutos: int = Field(default=15, ge=0, le=60)
     rotar_estrategia: bool = False                      # rotar tras perder = sesgo del jugador; solo opt-in

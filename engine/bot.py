@@ -15,6 +15,7 @@ import moneda
 from ai_filter import PROVIDERS, ai_veto
 import analisis
 import noticias
+import plan as plan_mod
 import backtest as bt
 import filtros as flt
 from backtest import check_strategy, search
@@ -242,6 +243,10 @@ def cmd_run(a):
     noticias_min = int(getattr(a, "noticias_minutos", 15))
     avisado_noticias = False
     ultima_alerta = None
+    usar_radar = bool(getattr(a, "radar", False))
+    radar_cada_s = 1800
+    prox_radar = 0.0
+    activos_vivos = list(a.assets)
 
     ranking = _ranking_estrategias(b, a)
     idx_estrategia = 0
@@ -277,7 +282,26 @@ def cmd_run(a):
                 time.sleep(5)
                 continue
 
-            for asset in a.assets:
+            if usar_radar and time.time() >= prox_radar:
+                prox_radar = time.time() + radar_cada_s
+                exigir = bool(getattr(a, "radar_evidencia", True)) and not es_sim
+                try:
+                    elegidos, filas = plan_mod.radar(b, a.assets, a.expiry, payout_min, exigir, cfg_f, a.history,
+                                                     int(getattr(a, "radar_max", 3)))
+                    activos_vivos = elegidos
+                    resumen = "; ".join(f"{f['asset']}: {f.get('motivo', '')[:70]}" for f in filas if f["asset"] not in elegidos)
+                    ON_EVENT("log", text=f"📡 Radar: operando {', '.join(elegidos) if elegidos else 'ningún activo'} "
+                                         f"de {len(a.assets)} revisados"
+                                         + (" (exige ventaja demostrada fuera de muestra)." if exigir else ".")
+                                         + (f" Descartados → {resumen}" if resumen else ""))
+                except Exception as e:
+                    ON_EVENT("log", text=f"⚠ El radar falló ({e}); se conservan los activos anteriores.")
+            if not activos_vivos:
+                ON_EVENT("badge_status", state="PAUSED_LIMIT", text="Radar: sin activos aptos")
+                time.sleep(5)
+                continue
+
+            for asset in activos_vivos:
                 if STOP.is_set(): break
 
                 if not es_sim and not flt.mercado_abierto(asset, ahora_utc):

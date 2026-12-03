@@ -494,9 +494,14 @@
             <input id="cfg-payout-min" type="number" min="50" max="95" step="1" style="width: 70px;">
           </label>
           <label class="campo-capital"><input id="cfg-f-noticias" type="checkbox" checked> No operar ±15 min de noticias de impacto alto</label>
+          <label class="campo-capital"><input id="cfg-radar" type="checkbox"> Radar: elegir solo los activos aptos del listado (cada 30 min)</label>
+          <label class="campo-capital">Máx. activos:
+            <input id="cfg-radar-max" type="number" min="1" max="10" step="1" style="width: 60px;">
+          </label>
+          <label class="campo-capital"><input id="cfg-radar-evid" type="checkbox" checked> Exigir ventaja demostrada fuera de muestra</label>
           <label class="campo-capital"><input id="cfg-rotar" type="checkbox"> Rotar de estrategia tras perder (no recomendado)</label>
         </div>
-        <p class="nota-grafica">Cada filtro descarta la señal y deja una línea «🚫» en el registro. El filtro de noticias usa un calendario público y solo se aplica con IQ Option (no se puede medir en el backtest: no hay calendario histórico). Fines de semana el
+        <p class="nota-grafica">El radar usa el campo «Activos» como universo: descarta cerrados o con payout bajo y, si exiges ventaja demostrada, el bot no opera hasta que algún activo la tenga (lo normal con datos honestos). Cada filtro descarta la señal y deja una línea «🚫» en el registro. El filtro de noticias usa un calendario público y solo se aplica con IQ Option (no se puede medir en el backtest: no hay calendario histórico). Fines de semana el
           motor no opera activos que no sean OTC (el mercado está cerrado). Rotar de estrategia tras perder es el sesgo del
           jugador: no mejora nada y dificulta medir una estrategia fija.</p>
       </div>
