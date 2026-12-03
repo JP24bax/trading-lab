@@ -65,7 +65,12 @@ def _hora(t):
     return "sin dato" if h is None else f"{int(h):02d}h"
 
 
+def _mercado(t):
+    return "OTC (precio del bróker)" if str(t.get("asset", "")).upper().endswith("-OTC") else "mercado regular"
+
+
 DIMENSIONES = {
+    "mercado": _mercado,
     "hora": _hora,
     "activo": lambda t: t.get("asset", "?"),
     "estrategia": lambda t: t.get("strategy", "?"),

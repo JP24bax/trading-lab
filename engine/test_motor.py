@@ -368,9 +368,12 @@ def test_bot_no_opera_en_noticia_de_impacto_alto():
     ahora = datetime.now(timezone.utc)
     crudo = [{"date": (ahora + timedelta(minutes=5)).isoformat(), "country": "USD", "impact": "High", "title": "NFP"}]
     noticias.cargar_eventos(forzar=True, descargar=lambda: crudo)
+    viejo_abierto = flt.mercado_abierto
+    flt.mercado_abierto = lambda *a, **k: True          # que la prueba no dependa del día de la semana
     try:
-        logs, _ = _correr_bot(Real(), max_trades=3, parar_a_los=4, assets=["EURUSD-OTC"])
+        logs, _ = _correr_bot(Real(), max_trades=3, parar_a_los=4, assets=["EURUSD"])
     finally:
+        flt.mercado_abierto = viejo_abierto
         noticias._cache.update(t=0.0, eventos=None, error=None)
     assert Real.intentos == 0, "operó cerca de una noticia de impacto alto"
     assert any("noticia de impacto alto" in l for l in logs)
@@ -451,6 +454,53 @@ def test_bot_con_aprobacion_sin_respuesta_no_opera():
     import bot
     logs, _l = _correr_bot(B(), max_trades=3, parar_a_los=6, aprobar=True)
     assert B.intentos == 0 and any("no aprobada" in l for l in logs)
+
+
+def test_otc_opera_con_noticia_y_en_fin_de_semana():
+    import noticias
+    from broker import SimBroker
+
+    class RealOTC(SimBroker):
+        synthetic = False
+        intentos = 0
+
+        def buy(self, *a, **k):
+            RealOTC.intentos += 1
+            return super().buy(*a, **k)
+
+    ahora = datetime.now(timezone.utc)
+    crudo = [{"date": (ahora + timedelta(minutes=5)).isoformat(), "country": "USD", "impact": "High", "title": "NFP"}]
+    noticias.cargar_eventos(forzar=True, descargar=lambda: crudo)
+    try:
+        logs, _ = _correr_bot(RealOTC(), max_trades=1, parar_a_los=None, assets=["EURUSD-OTC"], espera_max=15)
+    finally:
+        noticias._cache.update(t=0.0, eventos=None, error=None)
+    assert RealOTC.intentos >= 1, "OTC no debe bloquearse por noticias reales ni por calendario"
+    assert not any("noticia de impacto alto" in l for l in logs)
+
+
+def test_activo_desconocido_se_omite_y_conexion_se_recupera():
+    from broker import SimBroker
+
+    class B(SimBroker):
+        def reconocido(self, asset):
+            return asset != "FALSO-OTC"
+
+    logs, _ = _correr_bot(B(), max_trades=1, parar_a_los=3, assets=["FALSO-OTC"])
+    assert any("no reconocidos" in l for l in logs) and any("Ningún activo válido" in l for l in logs)
+
+    from broker import IQBroker
+    q = IQBroker.__new__(IQBroker)
+    estado = {"conectado": False, "reintentos": 0}
+
+    class Api:
+        def check_connect(self):
+            return estado["conectado"]
+
+    q.api = Api()
+    q.connect_with_retry = lambda max_retries=5, on_status=None: estado.update(conectado=True, reintentos=estado["reintentos"] + 1) or True
+    assert q.asegurar_conexion() is True and estado["reintentos"] == 1
+    assert q.asegurar_conexion() is True and estado["reintentos"] == 1      # ya conectado: no reconecta
 
 
 def test_noticias_sin_calendario_no_bloquea():

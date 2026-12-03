@@ -100,3 +100,13 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 - API: `POST /session/aprobar {id, aprobar}`; eventos WebSocket `signal_pending` y `signal_resolved`.
 - La entrada se retrasa hasta los segundos que tardes en aprobar dentro de la vela; para mantener la medición honesta,
   usa la misma modalidad (manual o automática) durante toda la prueba de demo.
+
+## OTC y sesiones de todo el día
+
+- Activos OTC (`EURUSD-OTC`…): cotizan 24/7; el motor no los bloquea por fin de semana ni por noticias reales.
+- Al conectar se llama a `update_ACTIVES_OPCODE()` y los activos que la librería no reconoce se omiten al inicio con aviso
+  (evita el rechazo «asset not available» en bucle).
+- Cada minuto se comprueba la conexión con IQ Option y se reconecta sola si se cayó.
+- Límites que siguen vigentes: `max_trades`, `max_loss` y `max_streak` detienen la sesión (súbelos si quieres 24 h);
+  Render gratis se duerme, usa un plan siempre encendido; IQ puede cerrar OTC por mantenimiento (el bot espera y avisa).
+- OTC es el precio del bróker: la evidencia se mide aparte (dimensión «mercado») y no se extrapola al mercado regular.
