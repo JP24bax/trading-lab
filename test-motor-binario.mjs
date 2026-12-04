@@ -2,7 +2,7 @@
 // 1) MACD: cada vela devuelve SU valor (antes la caché devolvía siempre el de la primera vela consultada).
 // 2) Una estrategia MACD genera operaciones (antes: 0).
 // 3) El .py que exporta la web da la misma señal que el evaluador JS (necesita python3 + pandas + pandas_ta).
-import { macd, ema, rng, generarEstrategia, aPython, senal, serieDesdeCierres, backtest } from "./motor-binario.js";
+import { macd, ema, rng, generarEstrategia, aPython, senal, serieDesdeCierres, backtest, describirCondicion } from "./motor-binario.js";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -90,5 +90,14 @@ function serie(n, semilla) {
   }
 }
 
+{
+  // Todas las plantillas generables producen texto legible (nunca «[object Object]»)
+  let textos = new Set();
+  for (let s = 1; s <= 60; s++) {
+    const e = generarEstrategia(s);
+    for (const c of [...e.entrada_call, ...e.entrada_put]) textos.add(describirCondicion(c));
+  }
+  ok([...textos].every((x) => x && !x.includes("[object")), `descripciones legibles (${textos.size} distintas)`);
+}
 console.log(fallos ? `\n${fallos} comprobaciones fallan` : "\nTodo correcto");
 process.exit(fallos ? 1 : 0);

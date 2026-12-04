@@ -67,7 +67,7 @@ async function listarCatalogo() {
   try {
     const cat = await listarEstrategias();
     const lista = cat.estrategias.filter((e) => !filtro || e.nombre.toLowerCase().includes(filtro));
-    const dinamicas = lista.filter((e) => /custom_|regla_|qa_/i.test(e.nombre));
+    const dinamicas = lista.filter((e) => e.personalizada);
     const muestra = dinamicas.length ? dinamicas : lista.slice(0, 30);
     if (!muestra.length) { cont.textContent = "Sin resultados para ese filtro."; return; }
     cont.replaceChildren(...muestra.map((e) => {

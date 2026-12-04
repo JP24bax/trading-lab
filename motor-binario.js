@@ -306,6 +306,24 @@ export function mutar(e, seed) {
 }
 
 // ── Motor de exportación: JSON evaluable ────────────────────────────────
+// Texto legible de una condición de entrada (para la interfaz).
+export function describirCondicion(c) {
+  const p = c.periodo ?? c.periodo_rapida ?? 14;
+  const sentido = c.operador === "cruce_alcista" ? "cruza al alza" : "cruza a la baja";
+  switch (c.indicador) {
+    case "RSI": case "STOCH":
+      return `${c.indicador}(${p}) ${c.operador === "menor_que" ? "<" : ">"} ${c.umbral}`;
+    case "BOLLINGER":
+      return `precio ${sentido} la banda ${c.banda === "sup" ? "superior" : "inferior"} de Bollinger(20)`;
+    case "EMA": case "SMA":
+      return `${c.indicador}(${c.periodo_rapida ?? 9}) ${sentido} ${c.indicador}(${p})`;
+    case "MACD":
+      return `MACD ${sentido} su señal`;
+    default:
+      return `${c.indicador} ${c.operador ?? ""}`.trim();
+  }
+}
+
 export function aJSON(e) {
   const { id, nombre, activo, timeframe, expiracion, gestion, entrada_call, entrada_put } = e;
   return JSON.stringify({
