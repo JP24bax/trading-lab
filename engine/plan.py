@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import os
-import time
 from datetime import datetime, timedelta, timezone
 
 import analisis
@@ -30,7 +29,7 @@ def _evaluar_activo(b, asset, expiry, payout_min, cfg_f, history, margen_payout=
     except Exception:
         fila["broker_abierto"] = None
     try:
-        pay, fuente = b.get_payout_detail(asset)
+        pay, fuente = b.get_payout_detail(asset, expiry)
     except Exception as e:
         return {**fila, "nivel": "bad", "motivo": f"No se pudo leer el payout: {e}"}
     fila.update(payout=pay, payout_fuente=fuente, equilibrio=bt.breakeven(pay))

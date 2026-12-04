@@ -26,10 +26,10 @@ class SimBroker:
     def currency(self):
         return "USD"
 
-    def get_payout(self, asset):
+    def get_payout(self, asset, minutes=1):
         return self.payout
 
-    def get_payout_detail(self, asset):
+    def get_payout_detail(self, asset, minutes=1):
         return self.payout, "sintético"
 
     synthetic = True
@@ -160,18 +160,21 @@ class IQBroker:
 
     synthetic = False
 
-    def get_payout_detail(self, asset):
-        """(payout, fuente). fuente = 'real' si lo informó el bróker; 'supuesto' si falló y se usa 80 %."""
+    def get_payout_detail(self, asset, minutes=1):
+        """(payout, fuente). fuente = 'real' si lo informó el bróker; 'supuesto' si falló y se usa 80 %.
+        IQ publica un payout por tipo: «turbo» (hasta 5 min) y «binary» (más largas); se usa el que corresponde."""
         try:
-            p = self._num(self.api.get_all_profit().get(asset))
+            info = self.api.get_all_profit().get(asset)
+            tipo = "turbo" if minutes <= 5 else "binary"
+            p = self._num(info.get(tipo) if isinstance(info, dict) and tipo in info else info)
             if p:
                 return p, "real"
         except Exception:
             pass
         return 0.80, "supuesto"
 
-    def get_payout(self, asset):
-        return self.get_payout_detail(asset)[0]
+    def get_payout(self, asset, minutes=1):
+        return self.get_payout_detail(asset, minutes)[0]
 
     def currency(self):
         try:

@@ -1,5 +1,4 @@
 """Bot de consola con cálculo de métricas avanzadas, persistencia de sesión y parada suave/inmediata."""
-import argparse
 import json
 import os
 import sys
@@ -12,13 +11,13 @@ import numpy as np
 import pandas as pd
 
 import moneda
-from ai_filter import PROVIDERS, ai_veto
+from ai_filter import ai_veto
 import analisis
 import noticias
 import plan as plan_mod
 import backtest as bt
 import filtros as flt
-from backtest import check_strategy, search
+from backtest import search
 from broker import IQBroker, OrdenRechazada, SimBroker
 from strategies import STRATEGIES
 
@@ -185,7 +184,7 @@ def cmd_backtest(a):
     b = broker_from_args(a)
     for asset in a.assets:
         if STOP.is_set(): return
-        pay = b.get_payout(asset)
+        pay = b.get_payout(asset, a.expiry)
         df = b.candles_history(asset, 60, a.history)
         name, table, info = search(df, expiry_candles=a.expiry, payout=pay, cfg_filtros=cfg_filtros_de(a))
         ON_EVENT("table", asset=asset, rows=bt._num(table.round(3).to_dict("records")), name=name,
@@ -227,7 +226,7 @@ def _ranking_estrategias(b, a):
         return [a.strategy]
     try:
         asset0 = a.assets[0]
-        pay, fuente = b.get_payout_detail(asset0)
+        pay, fuente = b.get_payout_detail(asset0, a.expiry)
         df_h = b.candles_history(asset0, 60, a.history)
         pick, top, info = search(df_h, expiry_candles=a.expiry, payout=pay, cfg_filtros=cfg_filtros_de(a))
         texto, nivel = info.get("veredicto", ("", "warn"))
@@ -302,7 +301,7 @@ def cmd_run(a):
     def payout_vigente(asset):
         t0, val = cache_payout.get(asset, (0.0, None))
         if val is None or time.time() - t0 > 60:
-            val = b.get_payout(asset)
+            val = b.get_payout(asset, a.expiry)
             cache_payout[asset] = (time.time(), val)
         return val
 

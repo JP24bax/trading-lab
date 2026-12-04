@@ -335,7 +335,7 @@ def backtest_busqueda(p: PeticionBacktest) -> dict:
     El veredicto juzga ese PROCEDIMIENTO. El ranking incluye p-valores ajustados por comparaciones múltiples."""
     try:
         b = _broker(p.sim, p.email, p.password)
-        pay_broker, fuente = b.get_payout_detail(p.asset)
+        pay_broker, fuente = b.get_payout_detail(p.asset, p.expiry)
         df = b.candles_history(p.asset, 60, p.history)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Error de conexión con el bróker: {e}")
@@ -381,7 +381,7 @@ def backtest_simple(nombre: str, asset: str = "EURUSD", sim: bool = True, histor
         raise HTTPException(status_code=404, detail=f"Estrategia '{nombre}' no existe")
     try:
         b = _broker(sim, None, None)
-        pay_broker, fuente = b.get_payout_detail(asset)
+        pay_broker, fuente = b.get_payout_detail(asset, expiry)
         df = b.candles_history(asset, 60, max(history, 600))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Error de conexión con el bróker: {e}")

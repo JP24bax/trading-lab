@@ -326,7 +326,7 @@ def test_plan_activo_con_payout_bajo_se_descarta():
     import plan
     from broker import SimBroker
     b = SimBroker()
-    b.get_payout_detail = lambda asset: (0.70, "real")
+    b.get_payout_detail = lambda asset, minutes=1: (0.70, "real")
     f = plan._evaluar_activo(b, "EURUSD", 1, 0.80, None, 1500)
     assert f["nivel"] == "bad" and "Payout" in f["motivo"]
 
@@ -384,7 +384,7 @@ def test_radar_filtra_por_payout_y_evidencia():
     from broker import SimBroker
     b = SimBroker()
     pagos = {"AAA": 0.70, "BBB": 0.88, "CCC": 0.82}
-    b.get_payout_detail = lambda asset: (pagos[asset], "real")
+    b.get_payout_detail = lambda asset, minutes=1: (pagos[asset], "real")
     # sin exigir evidencia: solo disponibilidad y payout >= mínimo, ordenados por payout
     el, filas = plan.radar(b, ["AAA", "CCC", "BBB"], 1, 0.80, exigir_evidencia=False, max_activos=5)
     assert el == ["BBB", "CCC"]
@@ -401,7 +401,7 @@ def test_bot_con_radar_sin_activos_aptos_no_opera():
     class Sin(SimBroker):
         intentos = 0
 
-        def get_payout_detail(self, asset):
+        def get_payout_detail(self, asset, minutes=1):
             return 0.60, "real"
 
         def buy(self, *a, **k):
@@ -527,6 +527,21 @@ def test_reglas_personalizadas():
     finally:
         STRATEGIES.pop("mi_prueba", None)
         ws._REGLAS.clear(); ws._REGLAS.update(viejo_regs); ws._REGLAS_FILE = viejo_archivo
+
+
+def test_payout_usa_el_tipo_segun_expiracion():
+    from broker import IQBroker
+    q = IQBroker.__new__(IQBroker)
+
+    class Api:
+        def get_all_profit(self):
+            return {"EURUSD": {"turbo": 0.87, "binary": 0.81}, "SOLO": 0.9}
+
+    q.api = Api()
+    assert q.get_payout_detail("EURUSD", 1)[0] == 0.87 and q.get_payout_detail("EURUSD", 5)[0] == 0.87
+    assert q.get_payout_detail("EURUSD", 15)[0] == 0.81
+    assert q.get_payout_detail("SOLO", 15)[0] == 0.9
+    assert q.get_payout_detail("NOEXISTE", 1) == (0.80, "supuesto")
 
 
 def test_noticias_sin_calendario_no_bloquea():
