@@ -154,7 +154,7 @@ def load_tickers():
     return ["EURUSD"]
 
 
-def make_broker(sim, on_status=None, email=None, password=None):
+def make_broker(sim, on_status=None, email=None, password=None, cuenta="PRACTICE"):
     """Si se pasan email/password (los de la interfaz) se usan; si no, login.txt o variables de entorno."""
     if sim:
         b = SimBroker()
@@ -163,14 +163,15 @@ def make_broker(sim, on_status=None, email=None, password=None):
             email, password = load_login()
         if not email or not password:
             raise RuntimeError("Falta el login: escribe correo y contraseña en la app o crea login.txt")
-        b = IQBroker(email, password, "PRACTICE")
+        b = IQBroker(email, password, cuenta)
     b.connect(on_status=on_status)
     return b
 
 
 def broker_from_args(a):
     return make_broker(a.sim, on_status=lambda state, msg: ON_EVENT("conn_status", state=state, msg=msg),
-                       email=getattr(a, "email", None), password=getattr(a, "password", None))
+                       email=getattr(a, "email", None), password=getattr(a, "password", None),
+                       cuenta=getattr(a, "cuenta", "PRACTICE"))
 
 
 def money_setup(b, a):
@@ -258,6 +259,7 @@ def cmd_run(a):
     b = broker_from_args(a)
     k, cur, amount_acct = money_setup(b, a)
     es_sim = bool(getattr(b, "synthetic", False))
+    cuenta = "REAL" if (not es_sim and getattr(a, "cuenta", "PRACTICE") == "REAL") else "PRACTICE"
 
     # Activos que la librería no conoce se rechazarían una y otra vez: se descartan al inicio con aviso claro.
     desconocidos = [x for x in a.assets if b.reconocido(x) is False]
@@ -311,6 +313,9 @@ def cmd_run(a):
 
     ON_EVENT("balance", value=start_bal * k)
     ON_EVENT("log", text=f"✔ Conexión exitosa. Saldo disponible: {moneda.fmt(start_bal * k)}")
+    if cuenta == "REAL":
+        ON_EVENT("log", text=f"💰 CUENTA REAL: cada operación usa DINERO REAL. Límites de la sesión: pérdida máx. {moneda.fmt(a.max_loss)}, "
+                             f"racha máx. {a.max_streak}, operaciones máx. {a.max_trades}.")
     if es_sim:
         ON_EVENT("log", text="⚠ SIMULACIÓN: cada operación se resuelve al azar (50 %). Estos resultados NO miden ninguna estrategia.")
 
@@ -492,7 +497,7 @@ def cmd_run(a):
                     "indicators": {"price": float(df["close"].iloc[-1]), "reason": why},
                     "snapshot": df.tail(15).to_dict(orient="records"),
                     # Contexto para analizar después en qué condiciones se gana o se pierde:
-                    "sim": es_sim, "payout": float(payout_now), "expiry": int(a.expiry),
+                    "sim": es_sim, "cuenta": cuenta, "payout": float(payout_now), "expiry": int(a.expiry),
                     "contexto": {**ctx, "hora_col": hora_col, "dia_semana": ahora_utc.weekday(),
                                  "importe": current_amount},
                 }

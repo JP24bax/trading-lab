@@ -7,6 +7,8 @@ import { analisisOperaciones, veredictoDemo, alertaDiario } from "./motor.js";
 const $ = (id) => document.getElementById(id);
 
 const TITULOS = {
+  cuenta: "Demo vs dinero real",
+  mercado: "Mercado regular vs OTC",
   hora: "Por hora (Colombia)",
   activo: "Por activo",
   estrategia: "Por estrategia",
@@ -68,6 +70,9 @@ async function actualizar() {
     if (demo.excluidas_sim) partes.push(`excluidas (simuladas o de origen desconocido): ${demo.excluidas_sim}`);
     if (demo.n >= 1 && demo.winrate != null) {
       partes.push(`win rate ${pct(demo.winrate)} · equilibrio ${pct(demo.equilibrio)} · IC95 ${pct(demo.ic95[0])}-${pct(demo.ic95[1])}`);
+    }
+    if (demo.real && demo.real.n) {
+      partes.push(`DINERO REAL: ${demo.real.n} ops · acierto ${pct(demo.real.winrate)} · resultado ${demo.real.pnl >= 0 ? "+" : ""}${demo.real.pnl.toFixed(2)} (moneda de la cuenta)`);
     }
     $("demo-detalle").textContent = partes.join(" · ");
 

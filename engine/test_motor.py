@@ -168,7 +168,7 @@ def test_grupos_pequenos_son_ruido():
 
 
 # ── Robustez ante rechazos del bróker ───────────────────────────────────────
-def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None, radar=False, aprobar=False):
+def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=None, radar=False, aprobar=False, cuenta="PRACTICE"):
     """Ejecuta cmd_run con un bróker de prueba y devuelve (logs, hilos_ok). No toca session_state.json real."""
     import tempfile
     import threading
@@ -188,7 +188,7 @@ def _correr_bot(broker, max_trades=2, espera_max=40, parar_a_los=None, assets=No
                         max_loss=10**9, max_streak=99, max_trades=max_trades, risk_pct=1.0,
                         filtro_volatilidad=False, filtro_tendencia=False, payout_minimo=(0.8 if radar else 0.5), ai="none",
                         radar=radar, radar_max=3, radar_evidencia=False,
-                        aprobar_manual=aprobar, aprobacion_segundos=2)
+                        aprobar_manual=aprobar, aprobacion_segundos=2, cuenta=cuenta)
     bot.STOP.clear()
     if parar_a_los:
         threading.Timer(parar_a_los, bot.STOP.set).start()
@@ -542,6 +542,76 @@ def test_payout_usa_el_tipo_segun_expiracion():
     assert q.get_payout_detail("EURUSD", 15)[0] == 0.81
     assert q.get_payout_detail("SOLO", 15)[0] == 0.9
     assert q.get_payout_detail("NOEXISTE", 1) == (0.80, "supuesto")
+
+
+def test_cuenta_real_exige_confirmacion_y_proteccion():
+    from fastapi.testclient import TestClient
+    import web_service as ws
+    c = TestClient(ws.app)
+    viejo = {k: os.environ.pop(k, None) for k in ("TRADINGLAB_TOKEN", "TRADINGLAB_PERMITIR_REAL")}
+    try:
+        base = {"sim": False, "cuenta": "REAL", "email": "a@b.c", "password": "x", "assets": ["EURUSD"]}
+        assert c.post("/session/start", json={**base, "sim": True, "confirmar_real": "OPERAR REAL"}).status_code == 400   # sim + real
+        assert c.post("/session/start", json=base).status_code == 400                                                       # sin frase
+        assert c.post("/session/start", json={**base, "confirmar_real": "si"}).status_code == 400                           # frase mal
+        r = c.post("/session/start", json={**base, "confirmar_real": "OPERAR REAL"})                                        # sin token en el servidor
+        assert r.status_code == 403 and "TRADINGLAB_TOKEN" in r.json()["detail"]
+        assert c.post("/session/start", json={**base, "cuenta": "OTRA"}).status_code == 422
+    finally:
+        for k, v in viejo.items():
+            if v is not None:
+                os.environ[k] = v
+
+
+def test_broker_verifica_la_cuenta_pedida():
+    from broker import IQBroker, CuentaIncorrecta
+
+    class Api:
+        def __init__(self, modo): self.modo, self.cambios = modo, []
+        def connect(self): return True, None
+        def change_balance(self, m): self.cambios.append(m)
+        def update_ACTIVES_OPCODE(self): pass
+        def get_balance_mode(self): return self.modo
+
+    estados = []
+    q = IQBroker.__new__(IQBroker)
+    q.account, q.on_status, q.api = "REAL", lambda s, m: estados.append((s, m)), Api("REAL")
+    assert q.connect_with_retry(max_retries=1) is True and q.api.cambios == ["REAL"]
+    assert "DINERO REAL" in estados[-1][1]
+    q.api = Api("PRACTICE")                       # el bróker se quedó en demo aunque se pidió REAL
+    try:
+        q.connect_with_retry(max_retries=3)
+        assert False, "debió abortar"
+    except CuentaIncorrecta:
+        pass
+    assert estados[-1][0] == "DISCONNECTED"
+    q.account, q.api = "PRACTICE", Api("REAL")    # y al revés
+    try:
+        q.connect_with_retry(max_retries=3); assert False
+    except CuentaIncorrecta:
+        pass
+
+
+def test_bot_marca_la_cuenta_y_la_demo_no_cuenta_dinero_real():
+    from broker import SimBroker
+
+    class Real(SimBroker):
+        synthetic = False
+        def abierto(self, asset, minutes=1): return True
+
+    viejo = flt.mercado_abierto
+    flt.mercado_abierto = lambda *a, **k: True
+    try:
+        logs, _ = _correr_bot(Real(), max_trades=1, parar_a_los=None, assets=["EURUSD-OTC"], espera_max=15, cuenta="REAL")
+    finally:
+        flt.mercado_abierto = viejo
+    assert any("CUENTA REAL" in l for l in logs)
+    trades = [dict(sim=False, cuenta="REAL", strategy="x", won=True, profit=5, direction=1, payout=0.85) for _ in range(150)]
+    v = analisis.veredicto_demo(trades)
+    assert v["contadas"] == 0 and v["real"]["n"] == 150 and v["excluidas_sim"] == 0     # el dinero real no cuenta como evidencia demo
+    assert analisis.alerta_diario(trades, "x")["n"] == 150                              # pero sí vigila el fallo de la estrategia
+    demo = trades[:100] + [dict(t, cuenta="PRACTICE") for t in trades[:100]]
+    assert analisis.veredicto_demo(demo)["contadas"] == 100
 
 
 def test_noticias_sin_calendario_no_bloquea():
