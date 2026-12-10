@@ -614,6 +614,20 @@ def test_bot_marca_la_cuenta_y_la_demo_no_cuenta_dinero_real():
     assert analisis.veredicto_demo(demo)["contadas"] == 100
 
 
+def test_registro_se_envia_al_conectar():
+    from fastapi.testclient import TestClient
+    import web_service as ws
+    ws._REGISTRO.clear()
+    ws._difundir("log", text="línea de prueba 1")
+    ws._difundir("log", text="línea de prueba 2")
+    ws._difundir("badge_status", state="X", text="no es log")
+    with TestClient(ws.app).websocket_connect("/ws") as sock:
+        init = sock.receive_json()
+    assert [l["text"] for l in init["logs"]] == ["línea de prueba 1", "línea de prueba 2"]
+    assert all(isinstance(l["t"], float) for l in init["logs"])
+    ws._REGISTRO.clear()
+
+
 def test_noticias_sin_calendario_no_bloquea():
     import noticias
     def falla():

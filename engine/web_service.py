@@ -17,6 +17,7 @@ import asyncio
 import json
 import os
 import threading
+from collections import deque
 import hmac
 import time
 from contextlib import asynccontextmanager
@@ -89,6 +90,10 @@ clientes: Set[WebSocket] = set()
 loop_principal: Optional[asyncio.AbstractEventLoop] = None
 
 
+# Últimas líneas del registro: así, al abrir o recargar la página, el registro no empieza vacío.
+_REGISTRO: "deque[dict]" = deque(maxlen=300)
+
+
 def _difundir(kind: str, data: Dict[str, Any] | None = None, **extra: Any) -> None:
     """Puente entre el hilo del motor y el loop de asyncio (thread-safe).
 
@@ -96,6 +101,8 @@ def _difundir(kind: str, data: Dict[str, Any] | None = None, **extra: Any) -> No
     ON_EVENT("conn_status", state=..., msg=...) con keywords.
     """
     datos = {**(data or {}), **extra}
+    if kind == "log" and datos.get("text"):
+        _REGISTRO.append({"t": time.time(), "text": datos["text"]})
     if loop_principal is None:
         return
     mensaje = json.dumps({"kind": kind, **datos}, ensure_ascii=False)
@@ -591,6 +598,7 @@ async def ws_socket(ws: WebSocket):
         await ws.send_text(json.dumps({
             "kind": "init", "activo": sesion.activo, "trades": trades,
             "metricas": bot.compute_metrics(trades),
+            "logs": list(_REGISTRO),
         }, ensure_ascii=False))
         # Mantiene la conexión viva (pings del cliente).
         while True:
