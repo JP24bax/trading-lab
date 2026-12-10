@@ -197,11 +197,11 @@ function exportarCSV() {
 }
 
 // ─ Registro (log) ──────────
-function agregarLog(texto) {
+function agregarLog(texto, ts = null) {
   const log = $("motor-log");
   if (!log) return;
   const linea = document.createElement("div");
-  linea.textContent = `[${new Date().toLocaleTimeString("es-CO")}] ${texto}`;
+  linea.textContent = `[${(ts ? new Date(ts * 1000) : new Date()).toLocaleTimeString("es-CO")}] ${texto}`;
   log.prepend(linea);
   while (log.children.length > 200) log.lastChild.remove();
 }
@@ -266,6 +266,10 @@ function escuchar() {
     curvaEquity = trades.map((t, i) => ({ t: i, saldo: t.balance }));
     pintarSelectorActivos(); pintarKPIs(); pintarTabla();
     ponerBadge(m.activo ? "RUNNING" : "IDLE", m.activo ? "Operando..." : "Detenido");
+    // Historial reciente del motor (se reenvía en cada reconexión, por eso se vacía antes para no duplicar).
+    const log = $("motor-log");
+    if (log) log.replaceChildren();
+    for (const l of m.logs || []) agregarLog(l.text, l.t);
     agregarLog(`Sesión recuperada: ${trades.length} operaciones previas`);
   });
   onMotor("trade", (t) => {

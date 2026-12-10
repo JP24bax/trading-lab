@@ -306,7 +306,10 @@ button.boton-rojo { background: var(--rojo); color: #fff; }
   font-family: var(--mono);
   font-size: 0.8rem;
   line-height: 1.6;
-  max-height: 260px;
+  min-height: 180px;
+  max-height: 520px;
+  height: 320px;
+  resize: vertical;          /* se puede estirar con el mouse desde la esquina inferior */
   overflow-y: auto;
   color: var(--text);
 }
