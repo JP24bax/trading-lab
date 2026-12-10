@@ -46,6 +46,8 @@ async def _ciclo_vida(_app: FastAPI):
     yield
 
 
+FRASE_REAL = "OPERAR REAL"
+
 app = FastAPI(title="TradingLab Engine", version="1.1.0", lifespan=_ciclo_vida)
 
 # ── Token de acceso (opcional) ──────────────────────────────────────────────
@@ -186,6 +188,9 @@ class ConfigSesion(BaseModel):
     filtro_noticias: bool = True                        # no operar cerca de noticias de impacto alto (solo bróker real)
     noticias_minutos: int = Field(default=15, ge=0, le=60)
     rotar_estrategia: bool = False                      # rotar tras perder = sesgo del jugador; solo opt-in
+    # Cuenta de IQ Option: PRACTICE (demo) o REAL (dinero real). REAL exige confirmación explícita (ver /session/start).
+    cuenta: Literal["PRACTICE", "REAL"] = "PRACTICE"
+    confirmar_real: Optional[str] = None
     cop_rate: Optional[float] = None
     email: Optional[str] = None
     password: Optional[str] = None
@@ -283,7 +288,16 @@ def listar_estrategias() -> dict:
 @app.post("/session/start")
 def iniciar_sesion(cfg: ConfigSesion) -> dict:
     """Arranca el bucle del bot con la config de la web (equivalente a do_start)."""
-    if not sesion.arrancar(SimpleNamespace(**cfg.model_dump())):
+    if cfg.cuenta == "REAL":
+        if cfg.sim:
+            raise HTTPException(status_code=400, detail="La simulación no puede usar la cuenta real")
+        if (cfg.confirmar_real or "").strip().upper() != FRASE_REAL:
+            raise HTTPException(status_code=400, detail=f"Para operar con dinero real escribe exactamente «{FRASE_REAL}»")
+        if not (_token() or os.environ.get("TRADINGLAB_PERMITIR_REAL") == "1"):
+            raise HTTPException(status_code=403, detail=(
+                "Por seguridad, el dinero real solo se permite con el motor protegido: define TRADINGLAB_TOKEN en el servidor "
+                "(o TRADINGLAB_PERMITIR_REAL=1 si aceptas que la API quede abierta)."))
+    if not sesion.arrancar(SimpleNamespace(**cfg.model_dump(exclude={"confirmar_real"}))):
         raise HTTPException(status_code=409, detail="Ya hay una sesión en marcha")
     return {"status": "STARTED"}
 
@@ -335,7 +349,7 @@ def backtest_busqueda(p: PeticionBacktest) -> dict:
     El veredicto juzga ese PROCEDIMIENTO. El ranking incluye p-valores ajustados por comparaciones múltiples."""
     try:
         b = _broker(p.sim, p.email, p.password)
-        pay_broker, fuente = b.get_payout_detail(p.asset)
+        pay_broker, fuente = b.get_payout_detail(p.asset, p.expiry)
         df = b.candles_history(p.asset, 60, p.history)
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Error de conexión con el bróker: {e}")
@@ -381,7 +395,7 @@ def backtest_simple(nombre: str, asset: str = "EURUSD", sim: bool = True, histor
         raise HTTPException(status_code=404, detail=f"Estrategia '{nombre}' no existe")
     try:
         b = _broker(sim, None, None)
-        pay_broker, fuente = b.get_payout_detail(asset)
+        pay_broker, fuente = b.get_payout_detail(asset, expiry)
         df = b.candles_history(asset, 60, max(history, 600))
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Error de conexión con el bróker: {e}")

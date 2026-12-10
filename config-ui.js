@@ -1,6 +1,6 @@
 // config-ui.js — Pestaña "Config": modo de conexión, credenciales, riesgos, horario y filtro IA.
 // Construye el objeto de configuración que consume /session/start (SimpleNamespace del motor).
-import { iniciarSesion, aiPing, listarEstrategias } from "./motor.js";
+import { veredictoDemo, iniciarSesion, aiPing, listarEstrategias } from "./motor.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -55,6 +55,7 @@ function leerFormulario() {
     .split(",").map((a) => a.trim().toUpperCase()).filter(Boolean);
   const cfg = {
     sim: $("cfg-modo").value === "sim",
+    cuenta: $("cfg-modo").value === "real" ? "REAL" : "PRACTICE",
     email: $("cfg-email").value.trim() || null,
     password: $("cfg-password").value || null,
     assets: activos.length ? activos : ["EURUSD"],
@@ -91,6 +92,7 @@ function leerFormulario() {
 function pintarFormulario(cfg) {
   $("cfg-engine-url").value = cfg.engine_url || "http://localhost:8100";
   $("cfg-token").value = cfg.engine_token || "";
+  // Por seguridad nunca se restaura «real» al abrir la app: el dinero real se elige a propósito cada vez.
   $("cfg-modo").value = cfg.sim ? "sim" : "iq";
   $("cfg-email").value = cfg.email || "";
   $("cfg-password").value = cfg.password || "";
@@ -123,6 +125,7 @@ function alternarLogin() {
   const esSim = $("cfg-modo").value === "sim";
   $("cfg-login").hidden = esSim;
   $("cfg-aviso-sim").hidden = !esSim;
+  $("cfg-aviso-real").hidden = $("cfg-modo").value !== "real";
 }
 
 // ─ Guardar e iniciar el bot con esta configuración ─────────────
@@ -149,6 +152,23 @@ async function guardarEIniciar() {
     return;
   }
 
+  let frase = null;
+  if (cfg.cuenta === "REAL") {
+    let demo = "sin datos de demo";
+    try { demo = (await veredictoDemo()).texto; } catch { }
+    frase = prompt(
+      "⚠️ VAS A OPERAR CON DINERO REAL\n\n" +
+      `Activo(s): ${cfg.assets.join(", ")} · ${cfg.risk_pct > 0 ? cfg.risk_pct + " % del saldo por operación" : cfg.amount + " COP por operación"}\n` +
+      `Límites: pérdida máx. ${cfg.max_loss} COP · racha máx. ${cfg.max_streak} · máx. ${cfg.max_trades} operaciones\n\n` +
+      `Evidencia de tu demo: ${demo}\n\n` +
+      "Las opciones binarias pueden perder el 100 % de cada operación y la mayoría de los traders pierde. " +
+      "Nada de esto garantiza ganancias.\n\nPara continuar escribe exactamente: OPERAR REAL");
+    if ((frase || "").trim().toUpperCase() !== "OPERAR REAL") {
+      mostrar("Cancelado: no se confirmó el trading con dinero real.", "error");
+      return;
+    }
+  }
+
   guardarCfg(cfg);
   // motor.js lee engine_url de esta clave: sincronízala.
   try {
@@ -164,9 +184,9 @@ async function guardarEIniciar() {
     if (cfg.ai !== "none" && cfg.ai_key) {
       await aiPing(cfg.ai, cfg.ai_key);   // valida y persiste la clave en el motor
     }
-    await iniciarSesion(cfg);
+    await iniciarSesion(frase ? { ...cfg, confirmar_real: frase } : cfg);
     panel.className = "webhook-resultado exito";
-    panel.textContent = `✅ Sesión iniciada en modo ${cfg.sim ? "SIMULACIÓN" : "IQ Option DEMO"}. ` +
+    panel.textContent = `✅ Sesión iniciada en modo ${cfg.sim ? "SIMULACIÓN" : cfg.cuenta === "REAL" ? "IQ Option REAL (dinero real)" : "IQ Option DEMO"}. ` +
       `Activo(s): ${cfg.assets.join(", ")} · ${cfg.risk_pct > 0 ? cfg.risk_pct + " % del saldo" : cfg.amount + " COP"} · expiración ${cfg.expiry} min · ` +
       `máx. ${cfg.max_trades} ops · pérdida máx. ${cfg.max_loss} COP. Mira el progreso en la pestaña "Motor Bot".`;
   } catch (e) {

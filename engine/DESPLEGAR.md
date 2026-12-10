@@ -110,3 +110,17 @@ uvicorn web_service:app --host 0.0.0.0 --port 8100
 - Límites que siguen vigentes: `max_trades`, `max_loss` y `max_streak` detienen la sesión (súbelos si quieres 24 h);
   Render gratis se duerme, usa un plan siempre encendido; IQ puede cerrar OTC por mantenimiento (el bot espera y avisa).
 - OTC es el precio del bróker: la evidencia se mide aparte (dimensión «mercado») y no se extrapola al mercado regular.
+
+## Cuenta REAL (dinero real)
+
+- En Configuración elige «IQ Option REAL (dinero real)». Funciona igual que la demo (filtros, límites, radar, noticias,
+  aprobación, OTC). Cada operación queda marcada con `cuenta: REAL`.
+- Protecciones: (1) hay que escribir «OPERAR REAL» en un cuadro que muestra límites y la evidencia de tu demo; (2) el servidor solo
+  lo permite con `TRADINGLAB_TOKEN` definido (o `TRADINGLAB_PERMITIR_REAL=1` bajo tu responsabilidad); (3) tras conectar se
+  verifica con `get_balance_mode()` que IQ Option quedó en la cuenta pedida y, si no, no se opera; (4) la app nunca vuelve a
+  abrirse en modo real: se elige a propósito cada vez.
+- La evidencia de la puerta de demo NO cuenta las operaciones reales; estas se ven aparte («DINERO REAL») y la alerta del Diario
+  también vigila la estrategia con dinero real.
+- Recomendación: no pases a real sin 100-200 operaciones demo con una estrategia fija y veredicto favorable; empieza con el
+  importe mínimo (riesgo ≤ 1 % del saldo) y límites de pérdida bajos. Las binarias no tienen stop-loss: cada operación puede
+  perderse entera.

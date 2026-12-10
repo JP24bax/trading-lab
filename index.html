@@ -48,7 +48,7 @@
           <button id="boton-generar-masivo">Generar 500 (búsqueda masiva)</button>
         </div>
         <p class="nota-grafica" id="estado-generador">Se generan candidatas aleatorias y solo pasan al ranking las que superan el filtro
-          de Win Rate sobre el histórico de velas simuladas.</p>
+          de Win Rate sobre el histórico de velas simuladas. <b>Esto no demuestra ventaja</b>: seleccionar la mejor entre muchas sobre datos aleatorios casi siempre «encuentra» una que es solo suerte. Valida en la pestaña Backtest.</p>
       </div>
 
       <div class="tarjeta">
@@ -429,6 +429,7 @@
             <select id="cfg-modo">
               <option value="sim">Simulación (sin conexión)</option>
               <option value="iq">IQ Option (demo/PRACTICE)</option>
+              <option value="real">IQ Option REAL (dinero real)</option>
             </select>
           </label>
           <label class="campo-capital">Activo(s):
@@ -455,7 +456,11 @@
           todo el día pon horario 0–24, sube «máx. operaciones» (el bot se detiene al llegar al límite) y mantén el motor
           siempre encendido. Mide OTC por separado: «Evidencia y condiciones» tiene un desglose «mercado».</p>
         <p class="nota-grafica" id="cfg-aviso-sim">Modo simulación: el motor usa datos sintéticos y no toca tu cuenta.
-          Cambia a "IQ Option" para operar en la cuenta demo PRACTICE (nunca REAL).</p>
+          Cambia a "IQ Option" para operar en la cuenta demo PRACTICE.</p>
+        <p class="bt-veredicto error" id="cfg-aviso-real" hidden><b>Cuenta REAL: se opera con tu dinero.</b> Usa los mismos filtros,
+          límites, radar, noticias y aprobación que la demo. Al iniciar tendrás que escribir «OPERAR REAL». El servidor solo lo
+          permite si tiene <code>TRADINGLAB_TOKEN</code> (o <code>TRADINGLAB_PERMITIR_REAL=1</code>). Antes de usarlo, completa
+          100-200 operaciones demo con una estrategia fija y revisa «Evidencia y condiciones». Puedes perder todo lo que operes.</p>
         <div class="fila-botones" style="flex-wrap: wrap; gap: 10px; margin-top: 8px;">
           <label class="campo-capital" style="flex: 1; min-width: 280px;">Estrategia:
             <select id="cfg-strategy" style="flex: 1;">

@@ -70,6 +70,7 @@ def _mercado(t):
 
 
 DIMENSIONES = {
+    "cuenta": lambda t: "REAL (dinero)" if _es_real(t) else "demo",
     "mercado": _mercado,
     "hora": _hora,
     "activo": lambda t: t.get("asset", "?"),
@@ -78,6 +79,17 @@ DIMENSIONES = {
     "volatilidad": _bucket_atr,
     "tendencia": _bucket_tendencia,
 }
+
+
+def _es_real(t):
+    return t.get("cuenta") == "REAL"
+
+
+def resumen_real(trades):
+    """Operaciones hechas con dinero real (aparte de la evidencia de demo)."""
+    r = [t for t in trades if t.get("sim") is False and _es_real(t)]
+    n, wins = len(r), sum(1 for t in r if t.get("won"))
+    return {"n": n, "wins": wins, "winrate": (wins / n if n else None), "pnl": sum(float(t.get("profit") or 0) for t in r)}
 
 
 def analizar_operaciones(trades, alpha=0.05):
@@ -111,9 +123,9 @@ def analizar_operaciones(trades, alpha=0.05):
 
 def veredicto_demo(trades, alpha=0.05):
     """Puerta de la cuenta demo: ¿hay evidencia para considerar dinero real? Solo cuenta demo real y una estrategia."""
-    validas = [t for t in trades if t.get("sim") is False]
-    excl = len(trades) - len(validas)
-    base = {"contadas": len(validas), "excluidas_sim": excl, "minimo": MIN_DEMO, "objetivo": OBJETIVO_DEMO}
+    validas = [t for t in trades if t.get("sim") is False and not _es_real(t)]
+    excl = sum(1 for t in trades if t.get("sim") is not False)
+    base = {"contadas": len(validas), "excluidas_sim": excl, "real": resumen_real(trades), "minimo": MIN_DEMO, "objetivo": OBJETIVO_DEMO}
     if not validas:
         return {**base, "nivel": "warn", "n": 0, "estrategia": None,
                 "texto": ("Aún no hay operaciones en cuenta demo real"

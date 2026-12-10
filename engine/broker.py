@@ -26,10 +26,10 @@ class SimBroker:
     def currency(self):
         return "USD"
 
-    def get_payout(self, asset):
+    def get_payout(self, asset, minutes=1):
         return self.payout
 
-    def get_payout_detail(self, asset):
+    def get_payout_detail(self, asset, minutes=1):
         return self.payout, "sintético"
 
     synthetic = True
@@ -71,10 +71,16 @@ class SimBroker:
         return self.balance
 
 
+class CuentaIncorrecta(RuntimeError):
+    """El bróker quedó en una cuenta distinta de la pedida (p. ej. REAL en lugar de PRACTICE o al revés)."""
+
+
 class IQBroker:
     name = "iqoption"
 
     def __init__(self, email, password, account="PRACTICE"):
+        if account not in ("PRACTICE", "REAL"):
+            raise ValueError("account debe ser PRACTICE o REAL")
         try:
             from iqoptionapi.stable_api import IQ_Option
         except ImportError:
@@ -96,17 +102,21 @@ class IQBroker:
                 ok, reason = self.api.connect()
                 if ok:
                     self.api.change_balance(self.account)
+                    self._verificar_cuenta()
                     try:
                         self.api.update_ACTIVES_OPCODE()      # resuelve activos nuevos/OTC que no estén en la tabla fija
                     except Exception:
                         pass
-                    self.on_status("CONNECTED", "Conectado a IQ Option (PRACTICE)")
+                    self.on_status("CONNECTED", f"Conectado a IQ Option ({self.account}{' · DINERO REAL' if self.account == 'REAL' else ''})")
                     return True
                 
                 if "maintenance" in str(reason).lower():
                     self.on_status("DISCONNECTED", "Bróker en Mantenimiento técnico.")
                     raise RuntimeError("El bróker está en mantenimiento programado.")
 
+            except CuentaIncorrecta:
+                self.on_status("DISCONNECTED", "Cuenta incorrecta: se cancela por seguridad.")
+                raise
             except Exception as e:
                 reason = str(e)
 
@@ -120,6 +130,15 @@ class IQBroker:
     def connect(self, on_status=None):
         return self.connect_with_retry(max_retries=5, on_status=on_status)
 
+    def _verificar_cuenta(self):
+        """Comprueba que la cuenta activa es la pedida. Si el bróker informa otra, NO se opera."""
+        try:
+            modo = str(self.api.get_balance_mode()).upper()
+        except Exception:
+            return          # versión de la librería sin esa consulta: no se puede comprobar
+        if modo in ("PRACTICE", "REAL") and modo != self.account:
+            raise CuentaIncorrecta(f"Se pidió la cuenta {self.account} pero el bróker está en {modo}.")
+
     def asegurar_conexion(self):
         """Sesiones largas (todo el día): si el websocket se cayó, reconecta. True si hay conexión."""
         try:
@@ -129,6 +148,8 @@ class IQBroker:
             pass
         try:
             return bool(self.connect_with_retry(max_retries=5))
+        except CuentaIncorrecta:
+            raise
         except Exception:
             return False
 
@@ -160,18 +181,21 @@ class IQBroker:
 
     synthetic = False
 
-    def get_payout_detail(self, asset):
-        """(payout, fuente). fuente = 'real' si lo informó el bróker; 'supuesto' si falló y se usa 80 %."""
+    def get_payout_detail(self, asset, minutes=1):
+        """(payout, fuente). fuente = 'real' si lo informó el bróker; 'supuesto' si falló y se usa 80 %.
+        IQ publica un payout por tipo: «turbo» (hasta 5 min) y «binary» (más largas); se usa el que corresponde."""
         try:
-            p = self._num(self.api.get_all_profit().get(asset))
+            info = self.api.get_all_profit().get(asset)
+            tipo = "turbo" if minutes <= 5 else "binary"
+            p = self._num(info.get(tipo) if isinstance(info, dict) and tipo in info else info)
             if p:
                 return p, "real"
         except Exception:
             pass
         return 0.80, "supuesto"
 
-    def get_payout(self, asset):
-        return self.get_payout_detail(asset)[0]
+    def get_payout(self, asset, minutes=1):
+        return self.get_payout_detail(asset, minutes)[0]
 
     def currency(self):
         try:
